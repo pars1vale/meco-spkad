@@ -199,7 +199,7 @@
             <span class="menu-arrow"></span>
           </span>
           <div class="menu-sub menu-sub-accordion">
-            <div class="menu-item">
+           {{--  <div class="menu-item">
               <a class="menu-link {{ Request::routeIs('rkpd.tahap-penjadwalan.index') ? 'active' : '' }}"
                 href="{{ route('rkpd.tahap-penjadwalan.index') }}" title="Seluruh Data Tahap Penjadwalan" data-bs-toggle="tooltip"
                 data-bs-trigger="hover" data-bs-dismiss="click" data-bs-placement="right">
@@ -208,8 +208,8 @@
                 </span>
                 <span class="menu-title">Tahap Penjadwalan</span>
               </a>
-            </div>
-            <div class="menu-item">
+            </div> --}}
+           {{--  <div class="menu-item">
               <a class="menu-link {{ Request::routeIs('rkpd.sub-tahap.index') ? 'active' : '' }}" href="{{ route('rkpd.sub-tahap.index') }}"
                 title="Seluruh Data Sub Tahap" data-bs-toggle="tooltip" data-bs-trigger="hover" data-bs-dismiss="click"
                 data-bs-placement="right">
@@ -218,14 +218,64 @@
                 </span>
                 <span class="menu-title">Sub Tahap</span>
               </a>
-            </div>
-            <div class="menu-item">
+            </div> --}}
+            {{-- <div class="menu-item">
               <a class="menu-link {{ Request::routeIs('rkpd.jadwal-rkpd.index') ? 'active' : '' }}" href="{{ route('rkpd.jadwal-rkpd.index') }}"
                 title="Jadwal RKPD" data-bs-toggle="tooltip" data-bs-trigger="hover" data-bs-dismiss="click" data-bs-placement="right">
                 <span class="menu-bullet">
                   <span class="bullet bullet-dot"></span>
                 </span>
                 <span class="menu-title">Jadwal RKPD</span>
+              </a>
+            </div> --}}
+            <div class="menu-item">
+              <a class="menu-link {{ Request::routeIs('rkpd.tahun-anggaran.*') ? 'active' : '' }}"
+                href="{{ route('rkpd.tahun-anggaran.index') }}" title="Seluruh Data Tahun Anggaran"
+                data-bs-toggle="tooltip" data-bs-trigger="hover" data-bs-dismiss="click" data-bs-placement="right">
+                <span class="menu-bullet">
+                  <span class="bullet bullet-dot"></span>
+                </span>
+                <span class="menu-title">Tahun Anggaran</span>
+              </a>
+            </div>
+            <div class="menu-item">
+              <a class="menu-link {{ Request::routeIs('rkpd.periode-rpjmd.*') ? 'active' : '' }}"
+                href="{{ route('rkpd.periode-rpjmd.index') }}" title="Seluruh Data Periode RPJMD"
+                data-bs-toggle="tooltip" data-bs-trigger="hover" data-bs-dismiss="click" data-bs-placement="right">
+                <span class="menu-bullet">
+                  <span class="bullet bullet-dot"></span>
+                </span>
+                <span class="menu-title">Periode RPJMD</span>
+              </a>
+            </div>
+            <div class="menu-item">
+              <a class="menu-link {{ Request::routeIs('rkpd.tahap.*') ? 'active' : '' }}"
+                href="{{ route('rkpd.tahap.index') }}" title="Seluruh Data Tahap" data-bs-toggle="tooltip"
+                data-bs-trigger="hover" data-bs-dismiss="click" data-bs-placement="right">
+                <span class="menu-bullet">
+                  <span class="bullet bullet-dot"></span>
+                </span>
+                <span class="menu-title">Tahap</span>
+              </a>
+            </div>
+            <div class="menu-item">
+              <a class="menu-link {{ Request::routeIs('rkpd.sub-tahap.*') ? 'active' : '' }}"
+                href="{{ route('rkpd.sub-tahap.index') }}" title="Seluruh Data Sub Tahap" data-bs-toggle="tooltip"
+                data-bs-trigger="hover" data-bs-dismiss="click" data-bs-placement="right">
+                <span class="menu-bullet">
+                  <span class="bullet bullet-dot"></span>
+                </span>
+                <span class="menu-title">Sub Tahap</span>
+              </a>
+            </div>
+            <div class="menu-item">
+              <a class="menu-link {{ Request::routeIs('rkpd.jadwal.*') ? 'active' : '' }}"
+                href="{{ route('rkpd.jadwal.index') }}" title="Seluruh Data Jadwal" data-bs-toggle="tooltip"
+                data-bs-trigger="hover" data-bs-dismiss="click" data-bs-placement="right">
+                <span class="menu-bullet">
+                  <span class="bullet bullet-dot"></span>
+                </span>
+                <span class="menu-title">Jadwal</span>
               </a>
             </div>
             <div class="menu-item">

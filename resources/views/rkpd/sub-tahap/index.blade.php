@@ -1,4 +1,5 @@
 @extends('layouts.master')
+
 @section('content')
   <x-toolbar title="Sub Tahap" :breadcrumbs="[['label' => 'Home', 'url' => url('/')], ['label' => 'RKPD'], ['label' => 'Sub Tahap']]" />
 
@@ -18,12 +19,14 @@
           <div class="card-title">
             <div class="d-flex align-items-center position-relative my-1">
               <i class="ki-outline ki-magnifier fs-3 position-absolute ms-4"></i>
-              <input type="text" id="kt_datatable_search_input" class="form-control form-control-solid w-250px ps-12" placeholder="Cari Sub Tahap">
+              <input type="text" id="kt_datatable_search_input" class="form-control form-control-solid w-250px ps-12"
+                placeholder="Cari Sub Tahap">
             </div>
           </div>
           <div class="card-toolbar">
             <div class="d-flex justify-content-end" data-kt-customer-table-toolbar="base">
-              <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#kt_modal_add_sub_tahap">Tambah Sub Tahap</button>
+              <button type="button" class="btn btn-primary" data-bs-toggle="modal"
+                data-bs-target="#kt_modal_add_sub_tahap">Tambah Sub Tahap</button>
             </div>
             <div class="d-flex justify-content-end align-items-center d-none" data-kt-customer-table-toolbar="selected">
               <div class="fw-bold me-5">
@@ -44,54 +47,51 @@
               </div>
             </div>
           @else
-            <table id="kt_sub_tahap_table" class="table table-striped table-row-bordered gy-5 gs-7">
+            <table id="kt_datatable_column_rendering" class="table table-striped table-row-bordered gy-5 gs-7">
               <thead>
                 <tr class="text-start text-gray-500 fw-bold fs-7 text-uppercase gs-0">
                   <th class="w-10px pe-2">
                     <div class="form-check form-check-sm form-check-custom form-check-solid me-3">
-                      <input class="form-check-input" type="checkbox" data-kt-check="true" data-kt-check-target="#kt_sub_tahap_table .form-check-input"
-                        value="1" />
+                      <input class="form-check-input" type="checkbox" data-kt-check="true"
+                        data-kt-check-target="#kt_datatable_column_rendering .form-check-input" value="1" />
                     </div>
                   </th>
-                  <th class="min-w-250px">Nama Sub Tahap</th>
-                  <th class="d-none">Tahap Group</th>
+                  <th class="min-w-100px">Tahap</th>
+                  <th class="min-w-100px">Nama Sub Tahap</th>
                   <th class="min-w-100px">Aksi</th>
                 </tr>
               </thead>
               <tbody class="fw-semibold text-gray-600">
-                @foreach ($data as $tahapGroup)
-                  @php
-                    $tahap = $tahapGroup->first()->tahap;
-                  @endphp
-
-                  @foreach ($tahapGroup as $subTahap)
-                    <tr>
-                      <td>
-                        <div class="form-check form-check-sm form-check-custom form-check-solid">
-                          <input class="form-check-input" type="checkbox" value="{{ $subTahap->id_sub_tahap }}" />
-                        </div>
-                      </td>
-                      <td>{{ $subTahap->nama_sub_tahap }}</td>
-                      <td class="d-none">[TAHAP] {{ $tahap->nama_tahap ?? '-' }}</td>
-                      <td>
-                        <div class="d-flex justify-content-end">
-                          <!-- Edit button -->
-                          <a href="{{ route('rkpd.sub-tahap.edit', $subTahap->id_sub_tahap) }}"
-                            class="btn btn-icon btn-bg-light btn-active-color-primary btn-sm me-1" title="Edit Sub Tahap">
-                            <i class="ki-outline ki-pencil fs-2"></i>
-                          </a>
-                          <form action="{{ route('rkpd.sub-tahap.destroy', $subTahap->id_sub_tahap) }}" method="POST" class="d-inline delete-form">
-                            @csrf
-                            @method('DELETE')
-                            <button type="submit" class="btn btn-icon btn-bg-light btn-active-color-danger btn-sm delete-btn" title="Hapus Sub Tahap"
-                              data-name="{{ $subTahap->nama_sub_tahap }}">
-                              <i class="ki-outline ki-trash fs-2"></i>
-                            </button>
-                          </form>
-                        </div>
-                      </td>
-                    </tr>
-                  @endforeach
+                @foreach ($data as $item)
+                  <tr>
+                    <td>
+                      <div class="form-check form-check-sm form-check-custom form-check-solid">
+                        <input class="form-check-input" type="checkbox" value="{{ $item->id }}" />
+                      </div>
+                    </td>
+                    <td>
+                      <span class="badge badge-light-primary">{{ $item->tahap->modul ?? '-' }}</span>
+                      {{ $item->tahap->nama_tahap ?? '-' }}
+                    </td>
+                    <td>{{ $item->nama_sub_tahap }}</td>
+                    <td>
+                      <div class="d-flex justify-content-end">
+                        <a href="{{ route('rkpd.sub-tahap.edit', $item->id) }}"
+                          class="btn btn-icon btn-bg-light btn-active-color-primary btn-sm me-1" title="Edit Sub Tahap">
+                          <i class="ki-outline ki-pencil fs-2"></i>
+                        </a>
+                        <form action="{{ route('rkpd.sub-tahap.destroy', $item->id) }}" method="POST"
+                          class="d-inline delete-form">
+                          @csrf
+                          @method('DELETE')
+                          <button type="submit" class="btn btn-icon btn-bg-light btn-active-color-danger btn-sm delete-btn"
+                            title="Hapus Sub Tahap" data-name="{{ $item->nama_sub_tahap }}">
+                            <i class="ki-outline ki-trash fs-2"></i>
+                          </button>
+                        </form>
+                      </div>
+                    </td>
+                  </tr>
                 @endforeach
               </tbody>
             </table>
@@ -105,9 +105,10 @@
   <div class="modal fade" id="kt_modal_add_sub_tahap" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered mw-650px">
       <div class="modal-content">
-        <form class="form" action="{{ route('rkpd.sub-tahap.store') }}" method="POST" id="kt_modal_add_sub_tahap_form">
+        <form class="form" action="{{ route('rkpd.sub-tahap.store') }}" method="POST"
+          id="kt_modal_add_sub_tahap_form">
           @csrf
-          <div class="modal-header" id="kt_modal_add_sub_tahap_header">
+          <div class="modal-header">
             <h2 class="fw-bold">Tambah Sub Tahap</h2>
             <div class="btn btn-icon btn-sm btn-active-icon-primary" data-bs-dismiss="modal">
               <i class="ki-outline ki-cross fs-1"></i>
@@ -115,16 +116,15 @@
           </div>
 
           <div class="modal-body py-10 px-lg-17">
-            <div class="scroll-y me-n7 pe-7" id="kt_modal_add_sub_tahap_scroll">
-
-              <!-- Tahap -->
+            <div class="scroll-y me-n7 pe-7">
               <div class="fv-row mb-7">
                 <label class="required fs-6 fw-semibold mb-2">Tahap</label>
-                <select class="form-select form-select-solid @error('id_tahap') is-invalid @enderror" name="id_tahap" required>
-                  <option value="">Pilih Tahap</option>
-                  @foreach ($listTahap as $tahap)
-                    <option value="{{ $tahap->id_tahap }}" {{ old('id_tahap') == $tahap->id_tahap ? 'selected' : '' }}>
-                      {{ $tahap->nama_tahap }}
+                <select name="id_tahap" class="form-select form-select-solid @error('id_tahap') is-invalid @enderror"
+                  required>
+                  <option value="">-- Pilih Tahap --</option>
+                  @foreach ($tahapList as $tahap)
+                    <option value="{{ $tahap->id }}" {{ old('id_tahap') == $tahap->id ? 'selected' : '' }}>
+                      [{{ $tahap->modul }}] {{ $tahap->nama_tahap }}
                     </option>
                   @endforeach
                 </select>
@@ -133,17 +133,17 @@
                 @enderror
               </div>
 
-              <!-- Nama Sub Tahap -->
               <div class="fv-row mb-7">
                 <label class="required fs-6 fw-semibold mb-2">Nama Sub Tahap</label>
-                <input type="text" class="form-control form-control-solid @error('nama_sub_tahap') is-invalid @enderror"
-                  placeholder="Masukkan nama sub tahap" name="nama_sub_tahap" value="{{ old('nama_sub_tahap') }}" maxlength="255" required />
+                <input type="text"
+                  class="form-control form-control-solid @error('nama_sub_tahap') is-invalid @enderror"
+                  placeholder="Masukkan nama sub tahap" name="nama_sub_tahap" value="{{ old('nama_sub_tahap') }}"
+                  maxlength="255" required />
                 @error('nama_sub_tahap')
                   <div class="invalid-feedback">{{ $message }}</div>
                 @enderror
                 <div class="form-text">Maksimal 255 karakter</div>
               </div>
-
             </div>
           </div>
 
@@ -163,12 +163,12 @@
 
   <script>
     document.addEventListener("DOMContentLoaded", function() {
-      var table = $('#kt_sub_tahap_table').DataTable({
+      var table = $('#kt_datatable_column_rendering').DataTable({
         responsive: true,
         searchDelay: 500,
+        processing: true,
         serverSide: false,
         order: [
-          [2, 'asc'],
           [1, 'asc']
         ],
         columnDefs: [{
@@ -177,11 +177,7 @@
             className: 'text-center'
           },
           {
-            targets: [2],
-            visible: false
-          },
-          {
-            targets: [1],
+            targets: [1, 2],
             className: 'fs-6'
           },
           {
@@ -200,25 +196,6 @@
             previous: '<i class="ki-outline ki-arrow-left fs-4"></i>',
             next: '<i class="ki-outline ki-arrow-right fs-4"></i>'
           }
-        },
-        drawCallback: function(settings) {
-          var api = this.api();
-          var rows = api.rows({
-            page: 'current'
-          }).nodes();
-          var lastTahap = null;
-
-          api.column(2, {
-            page: 'current'
-          }).data().each(function(tahap, i) {
-            if (lastTahap !== tahap) {
-              $(rows[i]).before(
-                '<tr class="group bg-light-primary">' +
-                '<td colspan="4" class="fw-bold fs-6 px-1 py-3">' + tahap + '</td></tr>'
-              );
-              lastTahap = tahap;
-            }
-          });
         }
       });
 
@@ -226,9 +203,8 @@
         table.search(this.value).draw();
       });
 
-      // === SweetAlert2 untuk pesan session ===
-      const sessionMessages = document.querySelectorAll('#session-messages div');
-      sessionMessages.forEach(msg => {
+      // === SweetAlert2 Session Messages ===
+      document.querySelectorAll('#session-messages div').forEach(msg => {
         Swal.fire({
           icon: msg.dataset.type,
           title: msg.dataset.type === 'success' ? 'Berhasil' : 'Gagal',
@@ -241,7 +217,7 @@
         });
       });
 
-      // === Konfirmasi hapus ===
+      // === Delete confirmation ===
       $(document).on('click', '.delete-btn', function(e) {
         e.preventDefault();
         const form = $(this).closest('form');
@@ -260,28 +236,66 @@
             cancelButton: "btn btn-secondary"
           }
         }).then((result) => {
-          if (result.isConfirmed) {
-            form.submit();
+          if (result.isConfirmed) form.submit();
+        });
+      });
+
+      // === Bulk selection & delete ===
+      const checkboxes = document.querySelectorAll('#kt_datatable_column_rendering tbody input[type="checkbox"]');
+      const masterCheckbox = document.querySelector('#kt_datatable_column_rendering thead input[type="checkbox"]');
+      const selectedToolbar = document.querySelector('[data-kt-customer-table-toolbar="selected"]');
+      const baseToolbar = document.querySelector('[data-kt-customer-table-toolbar="base"]');
+      const selectedCount = document.querySelector('[data-kt-customer-table-select="selected_count"]');
+
+      function updateToolbar() {
+        const checkedBoxes = document.querySelectorAll('#kt_datatable_column_rendering tbody input[type="checkbox"]:checked');
+        if (checkedBoxes.length > 0) {
+          selectedCount.textContent = checkedBoxes.length;
+          baseToolbar.classList.add('d-none');
+          selectedToolbar.classList.remove('d-none');
+        } else {
+          baseToolbar.classList.remove('d-none');
+          selectedToolbar.classList.add('d-none');
+        }
+      }
+
+      if (masterCheckbox) {
+        masterCheckbox.addEventListener('change', function() {
+          checkboxes.forEach(cb => cb.checked = this.checked);
+          updateToolbar();
+        });
+      }
+
+      checkboxes.forEach(cb => {
+        cb.addEventListener('change', function() {
+          updateToolbar();
+          const checkedBoxes = document.querySelectorAll('#kt_datatable_column_rendering tbody input[type="checkbox"]:checked');
+          if (masterCheckbox) {
+            masterCheckbox.checked = checkedBoxes.length === checkboxes.length;
+            masterCheckbox.indeterminate = checkedBoxes.length > 0 && checkedBoxes.length < checkboxes.length;
           }
         });
       });
 
-      // === Bulk delete ===
       document.getElementById('bulk_delete_btn')?.addEventListener('click', function() {
-        const checkedBoxes = document.querySelectorAll('#kt_sub_tahap_table tbody input[type="checkbox"]:checked');
+        const checkedBoxes = document.querySelectorAll('#kt_datatable_column_rendering tbody input[type="checkbox"]:checked');
         if (checkedBoxes.length === 0) {
           Swal.fire({
             icon: 'info',
             title: 'Tidak ada data dipilih',
-            text: 'Pilih minimal satu sub tahap.',
-            confirmButtonText: 'OK'
+            text: 'Pilih minimal satu sub tahap untuk dihapus.',
+            confirmButtonText: 'OK',
+            buttonsStyling: false,
+            customClass: {
+              confirmButton: "btn btn-primary"
+            }
           });
           return;
         }
 
         Swal.fire({
           title: 'Apakah Anda yakin?',
-          html: `Anda akan menghapus <strong>${checkedBoxes.length}</strong> sub tahap terpilih!`,
+          html: `Anda akan menghapus <strong>${checkedBoxes.length}</strong> data sub tahap terpilih!`,
           icon: 'warning',
           showCancelButton: true,
           confirmButtonText: 'Ya, hapus!',
@@ -293,21 +307,22 @@
           }
         }).then((result) => {
           if (result.isConfirmed) {
+            const ids = Array.from(checkedBoxes).map(cb => cb.value);
             const form = document.createElement('form');
             form.method = 'POST';
             form.action = '{{ route('rkpd.sub-tahap.bulk-delete') }}';
 
-            const csrfToken = document.createElement('input');
-            csrfToken.type = 'hidden';
-            csrfToken.name = '_token';
-            csrfToken.value = '{{ csrf_token() }}';
-            form.appendChild(csrfToken);
+            const csrf = document.createElement('input');
+            csrf.type = 'hidden';
+            csrf.name = '_token';
+            csrf.value = '{{ csrf_token() }}';
+            form.appendChild(csrf);
 
-            checkedBoxes.forEach(cb => {
+            ids.forEach(id => {
               const input = document.createElement('input');
               input.type = 'hidden';
               input.name = 'ids[]';
-              input.value = cb.value;
+              input.value = id;
               form.appendChild(input);
             });
 
@@ -317,7 +332,7 @@
         });
       });
 
-      // Auto show modal if validation errors
+      // Auto show modal if validation errors exist
       @if ($errors->any() && old('_token'))
         $('#kt_modal_add_sub_tahap').modal('show');
       @endif

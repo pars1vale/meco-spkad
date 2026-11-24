@@ -4,140 +4,155 @@ namespace App\Http\Controllers\Rkpd;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
-use App\Models\Rkpd\TahapPenjadwalan;
-use App\Models\Rkpd\SubTahapPenjadwalan;
+use App\Models\Rkpd\SubTahap;
+use App\Models\Rkpd\Tahap;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
 class SubTahapController extends Controller
 {
+    private function rules()
+    {
+        return [
+            'id_tahap' => 'required|integer|exists:tahap,id',
+            'nama_sub_tahap' => 'required|max:255',
+        ];
+    }
+
+    private function messages()
+    {
+        return [
+            'id_tahap.required' => 'Tahap wajib dipilih.',
+            'id_tahap.exists' => 'Tahap tidak valid.',
+            'nama_sub_tahap.required' => 'Nama sub tahap wajib diisi.',
+            'nama_sub_tahap.max' => 'Nama sub tahap maksimal 255 karakter.',
+        ];
+    }
+
     public function index()
     {
-        $data = collect();
-
-        try {
-            // Ambil semua sub tahap beserta tahap induknya
-            $subTahaps = SubTahapPenjadwalan::with('tahap')
-                ->orderBy('id_tahap', 'asc')
-                ->orderBy('nama_sub_tahap', 'asc')
-                ->get();
-
-            // Group berdasarkan nama tahap
-            $data = $subTahaps->groupBy(function ($item) {
-                return $item->tahap->nama_tahap ?? 'Tanpa Tahap';
-            });
-        } catch (\Exception $e) {
-            \Log::error('Error fetching sub tahap data: ' . $e->getMessage());
-            $data = collect();
-        }
-
-        // List Tahap untuk dropdown/filter
-        $listTahap = TahapPenjadwalan::orderBy('nama_tahap', 'asc')->get();
-
-        return view('rkpd.sub-tahap.index', compact('data', 'listTahap'));
+        $data = SubTahap::with('tahap')->orderBy('id_tahap')->orderBy('id')->get();
+        $tahapList = Tahap::orderBy('urutan')->orderBy('id')->get();
+        return view('rkpd.sub-tahap.index', compact('data', 'tahapList'));
     }
+
     public function store(Request $request)
     {
-        $request->validate([
-        'id_tahap' => 'required|exists:tahap_penjadwalan,id_tahap',
-        'nama_sub_tahap' => 'required|max:255',
-        ], [
-        'id_tahap.required' => 'Tahap wajib dipilih.',
-        'id_tahap.exists' => 'Tahap tidak valid.',
-        'nama_sub_tahap.required' => 'Nama sub tahap wajib diisi.',
-        'nama_sub_tahap.max' => 'Nama sub tahap maksimal 255 karakter.',
-        ]);
+        $validator = Validator::make($request->all(), $this->rules(), $this->messages());
+
+        if ($validator->fails()) {
+            return redirect()->back()
+                ->withErrors($validator)
+                ->withInput()
+                ->with('error', 'Gagal menambah data sub tahap. Silakan periksa input Anda.');
+        }
 
         try {
-        SubTahapPenjadwalan::create([
-        'id_tahap' => $request->id_tahap,
-        'nama_sub_tahap' => $request->nama_sub_tahap,
-        ]);
+            DB::transaction(function () use ($request) {
+                SubTahap::create($request->only('id_tahap', 'nama_sub_tahap'));
+            });
 
-        return redirect()->route('rkpd.sub-tahap.index')
-        ->with('success', 'Sub tahap berhasil ditambahkan.');
+            return redirect()->route('rkpd.sub-tahap.index')
+                ->with('success', 'Data sub tahap berhasil ditambahkan.');
         } catch (\Exception $e) {
-        \Log::error('Error creating sub tahap: ' . $e->getMessage());
-        return redirect()->back()
-        ->with('error', 'Gagal menambahkan sub tahap.')
-        ->withInput();
-    }
+            return redirect()->back()
+                ->withInput()
+                ->with('error', 'Gagal menambah data sub tahap. ' . $e->getMessage());
+        }
     }
 
     public function edit($id)
-{
-    try {
-        $subTahap = SubTahapPenjadwalan::with('tahap')->findOrFail($id);
-        $listTahap = TahapPenjadwalan::orderBy('nama_tahap')->get();
-
-        return view('rkpd.sub-tahap.edit', compact('subTahap', 'listTahap'));
-    } catch (\Exception $e) {
-        return redirect()->route('rkpd.sub-tahap.index')
-            ->with('error', 'Sub tahap tidak ditemukan.');
+    {
+        try {
+            $subTahap = SubTahap::findOrFail($id);
+            $tahapList = Tahap::orderBy('urutan')->orderBy('id')->get();
+            return view('rkpd.sub-tahap.edit', compact('subTahap', 'tahapList'));
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            return redirect()->route('rkpd.sub-tahap.index')
+                ->with('error', 'Data sub tahap tidak ditemukan.');
+        }
     }
-}
 
-public function update(Request $request, $id)
-{
-    $subTahap = SubTahapPenjadwalan::findOrFail($id);
+    public function update(Request $request, $id)
+    {
+        $validator = Validator::make($request->all(), $this->rules(), $this->messages());
 
-    $request->validate([
-        'id_tahap' => 'required|exists:tahap_penjadwalan,id_tahap',
-        'nama_sub_tahap' => 'required|max:255',
-    ], [
-        'id_tahap.required' => 'Tahap wajib dipilih.',
-        'id_tahap.exists' => 'Tahap tidak valid.',
-        'nama_sub_tahap.required' => 'Nama sub tahap wajib diisi.',
-        'nama_sub_tahap.max' => 'Nama sub tahap maksimal 255 karakter.',
-    ]);
+        if ($validator->fails()) {
+            return redirect()->back()
+                ->withErrors($validator)
+                ->withInput()
+                ->with('error', 'Gagal memperbarui data sub tahap. Silakan periksa input Anda.');
+        }
 
-    try {
-        $subTahap->update([
-            'id_tahap' => $request->id_tahap,
-            'nama_sub_tahap' => $request->nama_sub_tahap,
+        try {
+            $subTahap = SubTahap::findOrFail($id);
+            $subTahap->update($request->only('id_tahap', 'nama_sub_tahap'));
+
+            return redirect()->route('rkpd.sub-tahap.index')
+                ->with('success', 'Data sub tahap berhasil diperbarui.');
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            return redirect()->route('rkpd.sub-tahap.index')
+                ->with('error', 'Data sub tahap tidak ditemukan.');
+        } catch (\Exception $e) {
+            return redirect()->back()
+                ->withInput()
+                ->with('error', 'Gagal memperbarui data sub tahap. ' . $e->getMessage());
+        }
+    }
+
+    public function destroy($id)
+    {
+        try {
+            $subTahap = SubTahap::findOrFail($id);
+
+            if ($subTahap->jadwals()->exists()) {
+                return redirect()->back()
+                    ->with('error', 'Tidak dapat menghapus sub tahap karena masih digunakan pada jadwal.');
+            }
+
+            $nama = $subTahap->nama_sub_tahap;
+            $subTahap->delete();
+
+            return redirect()->route('rkpd.sub-tahap.index')
+                ->with('success', "Data sub tahap '{$nama}' berhasil dihapus.");
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            return redirect()->back()->with('error', 'Data sub tahap tidak ditemukan.');
+        } catch (\Exception $e) {
+            return redirect()->back()->with('error', 'Gagal menghapus data sub tahap. ' . $e->getMessage());
+        }
+    }
+
+    public function bulkDelete(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'ids' => 'required|array|min:1',
+            'ids.*' => 'integer|exists:sub_tahap,id',
         ]);
 
-        return redirect()->route('rkpd.sub-tahap.index')
-            ->with('success', 'Sub tahap berhasil diperbarui.');
-    } catch (\Exception $e) {
-        \Log::error('Error updating sub tahap: ' . $e->getMessage());
-        return redirect()->back()
-            ->with('error', 'Gagal memperbarui sub tahap.')
-            ->withInput();
+        if ($validator->fails()) {
+            return redirect()->back()->with('error', 'Data yang dipilih tidak valid.');
+        }
+
+        try {
+            $ids = $request->ids;
+
+            $dipakai = SubTahap::whereIn('id', $ids)
+                ->whereHas('jadwals')
+                ->pluck('nama_sub_tahap')
+                ->toArray();
+
+            if (!empty($dipakai)) {
+                return redirect()->back()
+                    ->with('error', 'Tidak dapat menghapus sub tahap: ' . implode(', ', $dipakai) . ' karena masih digunakan pada jadwal.');
+            }
+
+            $deletedCount = SubTahap::whereIn('id', $ids)->delete();
+
+            return redirect()->back()
+                ->with('success', "{$deletedCount} data sub tahap berhasil dihapus.");
+        } catch (\Exception $e) {
+            return redirect()->back()
+                ->with('error', 'Gagal menghapus data sub tahap. ' . $e->getMessage());
+        }
     }
-}
-
-public function destroy($id)
-{
-    try {
-        $subTahap = SubTahapPenjadwalan::findOrFail($id);
-        $subTahap->delete();
-
-        return redirect()->route('rkpd.sub-tahap.index')
-            ->with('success', 'Sub tahap berhasil dihapus.');
-    } catch (\Exception $e) {
-        \Log::error('Error deleting sub tahap: ' . $e->getMessage());
-        return redirect()->route('rkpd.sub-tahap.index')
-            ->with('error', 'Gagal menghapus sub tahap.');
-    }
-}
-
-public function bulkDelete(Request $request)
-{
-    $request->validate([
-        'ids' => 'required|array',
-        'ids.*' => 'exists:sub_tahap_penjadwalan,id_sub_tahap'
-    ]);
-
-    try {
-        $deletedCount = SubTahapPenjadwalan::whereIn('id_sub_tahap', $request->ids)->delete();
-
-        return redirect()->route('rkpd.sub-tahap.index')
-            ->with('success', "Berhasil menghapus {$deletedCount} sub tahap.");
-    } catch (\Exception $e) {
-        \Log::error('Error bulk deleting sub tahap: ' . $e->getMessage());
-        return redirect()->route('rkpd.sub-tahap.index')
-            ->with('error', 'Gagal menghapus sub tahap terpilih.');
-    }
-}
-
-
 }

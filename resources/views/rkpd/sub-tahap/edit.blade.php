@@ -24,18 +24,17 @@
     <div id="kt_app_content_container" class="app-container container-fluid">
       <div class="card">
         <div class="card-body">
-          <form action="{{ route('rkpd.sub-tahap.update', $subTahap->id_sub_tahap) }}" method="POST">
+          <form action="{{ route('rkpd.sub-tahap.update', $subTahap->id) }}" method="POST">
             @csrf
             @method('PUT')
 
-            <!-- Tahap -->
             <div class="fv-row mb-7">
               <label class="required fs-6 fw-semibold mb-2">Tahap</label>
-              <select class="form-select form-select-solid @error('id_tahap') is-invalid @enderror" name="id_tahap" required>
-                <option value="">Pilih Tahap</option>
-                @foreach ($listTahap as $tahap)
-                  <option value="{{ $tahap->id_tahap }}" {{ old('id_tahap', $subTahap->id_tahap) == $tahap->id_tahap ? 'selected' : '' }}>
-                    {{ $tahap->nama_tahap }}
+              <select name="id_tahap" class="form-select form-select-solid @error('id_tahap') is-invalid @enderror" required>
+                @foreach ($tahapList as $tahap)
+                  <option value="{{ $tahap->id }}"
+                    {{ old('id_tahap', $subTahap->id_tahap) == $tahap->id ? 'selected' : '' }}>
+                    [{{ $tahap->modul }}] {{ $tahap->nama_tahap }}
                   </option>
                 @endforeach
               </select>
@@ -44,19 +43,18 @@
               @enderror
             </div>
 
-            <!-- Nama Sub Tahap -->
             <div class="fv-row mb-7">
               <label class="required fs-6 fw-semibold mb-2">Nama Sub Tahap</label>
-              <input type="text" class="form-control form-control-solid @error('nama_sub_tahap') is-invalid @enderror"
-                name="nama_sub_tahap"
-                value="{{ old('nama_sub_tahap', $subTahap->nama_sub_tahap) }}" maxlength="255" required />
+              <input type="text"
+                     class="form-control form-control-solid @error('nama_sub_tahap') is-invalid @enderror"
+                     name="nama_sub_tahap"
+                     value="{{ old('nama_sub_tahap', $subTahap->nama_sub_tahap) }}"
+                     maxlength="255" required />
               @error('nama_sub_tahap')
                 <div class="invalid-feedback">{{ $message }}</div>
               @enderror
-              <div class="form-text">Maksimal 255 karakter</div>
             </div>
 
-            <!-- Actions -->
             <div class="d-flex justify-content-end">
               <a href="{{ route('rkpd.sub-tahap.index') }}" class="btn btn-light me-3">Batal</a>
               <button type="submit" class="btn btn-primary">Update</button>
@@ -66,32 +64,4 @@
       </div>
     </div>
   </div>
-
-  <script>
-    document.addEventListener("DOMContentLoaded", function() {
-      const form = document.querySelector('form');
-      const submitButton = form.querySelector('button[type="submit"]');
-
-      form.addEventListener('submit', function(e) {
-        const tahap = form.querySelector('select[name="id_tahap"]').value;
-        const nama = form.querySelector('input[name="nama_sub_tahap"]').value.trim();
-
-        if (!tahap || !nama) {
-          e.preventDefault();
-          Swal.fire({
-            icon: 'error',
-            title: 'Validasi gagal',
-            text: 'Semua field wajib diisi!',
-            confirmButtonText: 'OK',
-            buttonsStyling: false,
-            customClass: { confirmButton: "btn btn-primary" }
-          });
-          return;
-        }
-
-        submitButton.innerHTML = 'Mengupdate...';
-        submitButton.disabled = true;
-      });
-    });
-  </script>
 @endsection
