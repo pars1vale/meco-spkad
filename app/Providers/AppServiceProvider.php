@@ -2,8 +2,11 @@
 
 namespace App\Providers;
 
+use App\Models\User;
+use App\Support\MenuSidebar;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -23,6 +26,12 @@ class AppServiceProvider extends ServiceProvider
     {
         // super-admin lolos semua pengecekan permission (role ini sengaja tidak diberi permission di seeder).
         Gate::before(fn ($user, string $ability) => $user->hasRole('super-admin') ? true : null);
+
+        // Cakupan data per unit: @can('akses-unit', $spp->id_unit) / Gate::authorize('akses-unit', $idUnit)
+        Gate::define('akses-unit', fn (User $user, ?int $idUnit) => $user->bolehAksesUnit($idUnit));
+
+        // Sidebar berbasis permission (config/menu.php)
+        View::composer('layouts.sidebar', fn ($view) => $view->with('menuSidebar', app(MenuSidebar::class)->untuk(auth()->user())));
 
         // Nilai dokumen_type di approval_log & dokumen_penandatangan (enum di DB) -> model.
         // morphMap (bukan enforceMorphMap) agar model lain, mis. User di tabel Spatie, tetap memakai nama kelas.

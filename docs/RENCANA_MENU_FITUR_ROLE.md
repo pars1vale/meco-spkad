@@ -428,7 +428,7 @@ Baris tanpa centang (`pihak-ketiga.delete`, `kontrak.delete`, `pegawai.delete`, 
 | 3 ✅ | Model Eloquent untuk semua tabel baru + perbaikan `User` (relasi, casts, scope tahun/unit) |
 | 4 ✅ | Seeder: role & permission (§6), jabatan (9 kode), 6 tahap standar (RKPD, Renja, Murni, Pergeseran, Perubahan, Penatausahaan; dapat diubah lewat menu), periode & penerbitan SPD, pangkat golongan, satuan, kelompok standar harga. Format penomoran **tidak** di-seed: diatur per tahun lewat menu F17 |
 | 5 ✅ | ETL data lama → tabel baru: `php artisan etl:legacy` (hanya TA 2026; jadwal "APBD Murni 2026 (impor SIPD)" dikunci; kepala SKPD → PA; `rka_kelompok` 2 tingkat). Membaca koneksi `legacy` (`db_spkad_lama`) |
-| 6 | Fondasi: `DokumenWorkflowService`, `PenomoranService`, scope unit, sidebar berbasis permission |
+| 6 ✅ | Fondasi: `DokumenWorkflowService` (aturan di `config/dokumen_workflow.php`), `PenomoranService` (baris template F17 + counter per unit/bulan), Gate `akses-unit` + scope `aksesUnit()`, sidebar dari `config/menu.php` (tampil bila punya permission **dan** route sudah ada). Diuji di `tests/Feature/Fondasi` |
 | 7 | Refactor Referensi, Standar Harga, Pengaturan, Penjadwalan ke tabel baru |
 | 8 | Penganggaran: Renja → RKA → RAK → Pendapatan/Pembiayaan → Verifikasi → Penetapan |
 | 9 | DPA |

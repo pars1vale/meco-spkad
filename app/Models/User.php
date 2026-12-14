@@ -79,6 +79,16 @@ class User extends Authenticatable
         return $this->can('data.semua-unit');
     }
 
+    /** Boleh mengakses data milik unit ini? (dipakai Gate 'akses-unit' dan DokumenWorkflowService) */
+    public function bolehAksesUnit(?int $idUnit, ?int $tahun = null): bool
+    {
+        if ($this->aksesSemuaUnit()) {
+            return true;
+        }
+
+        return $idUnit !== null && in_array($idUnit, $this->unitIdsAkses($tahun), true);
+    }
+
     /**
      * Unit yang boleh diakses: unit penempatan pegawai aktif + sub unitnya.
      *
@@ -102,6 +112,7 @@ class User extends Authenticatable
             ->whereIn('id', $unitIds)
             ->orWhereIn('id_induk', $unitIds)
             ->pluck('id')
+            ->map(fn ($id) => (int) $id)
             ->all();
 
         return $this->unitIdsCache[$tahun] = $ids;
