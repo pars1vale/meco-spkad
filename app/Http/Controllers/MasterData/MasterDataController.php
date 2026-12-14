@@ -35,8 +35,9 @@ abstract class MasterDataController extends Controller
 
     /**
      * judul, breadcrumb[], kolom[] {data, judul, urut?: ekspresi SQL, format?: aktif|uang|angka, lebar?},
-     * form[] & filter[] {nama, label, tipe: text|textarea|number|uang|tahun|select|select-ajax|switch,
+     * form[] & filter[] {nama, label, tipe: text|textarea|number|uang|tahun|select|select-ajax|select-ajax-multi|switch,
      *   wajib?, opsi?: [nilai => teks], sumber?: nama route opsi, param?: [kunci filter => nama field],
+     *   filter_tetap?: [kunci filter => nilai] (dikirim ke route opsi),
      *   lebar?: 1-12, bantuan?, bawaan?, kunci_saat_ubah?}, ukuran_modal?
      */
     abstract protected function tampilan(): array;
@@ -54,7 +55,23 @@ abstract class MasterDataController extends Controller
         return $baris;
     }
 
-    /** Teks awal untuk field select-ajax saat modal ubah dibuka: [nama field => teks]. */
+    /** Nilai awal field form saat modal ubah dibuka. Field select-ajax-multi: array id. */
+    protected function nilaiForm(Model $model): array
+    {
+        $nilai = [];
+
+        foreach ($this->tampilan()['form'] as $f) {
+            $v = $model->getAttribute($f['nama']);
+            $nilai[$f['nama']] = $v instanceof \DateTimeInterface ? $v->format('Y-m-d') : $v;
+        }
+
+        return $nilai;
+    }
+
+    /**
+     * Teks awal untuk field select-ajax saat modal ubah dibuka: [nama field => teks];
+     * select-ajax-multi: [nama field => [id => teks, ...]].
+     */
     protected function teksPilihan(Model $model): array
     {
         return [];
@@ -120,14 +137,8 @@ abstract class MasterDataController extends Controller
     public function show(int $id): JsonResponse
     {
         $model = $this->service()->cari($id);
-        $nilai = [];
 
-        foreach ($this->tampilan()['form'] as $f) {
-            $v = $model->getAttribute($f['nama']);
-            $nilai[$f['nama']] = $v instanceof \DateTimeInterface ? $v->format('Y-m-d') : $v;
-        }
-
-        return response()->json(['data' => $nilai, 'teks' => $this->teksPilihan($model)]);
+        return response()->json(['data' => $this->nilaiForm($model), 'teks' => $this->teksPilihan($model)]);
     }
 
     public function store(): JsonResponse

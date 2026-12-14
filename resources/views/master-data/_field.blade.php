@@ -20,10 +20,12 @@
     @if ($f['tipe'] === 'textarea')
       <textarea class="form-control form-control-solid" name="{{ $nama }}" id="{{ $id }}" rows="3"
         data-bawaan="{{ $f['bawaan'] ?? '' }}" {{ $wajib ? 'required' : '' }}></textarea>
-    @elseif (in_array($f['tipe'], ['select', 'select-ajax'], true))
+    @elseif (in_array($f['tipe'], ['select', 'select-ajax', 'select-ajax-multi'], true))
       <select class="form-select form-select-solid" name="{{ $nama }}" id="{{ $id }}" data-md-select
         data-placeholder="{{ $awalan === 'filter' ? $f['label'] : '- Pilih -' }}" data-bawaan="{{ $f['bawaan'] ?? '' }}"
-        @if ($f['tipe'] === 'select-ajax') data-sumber="{{ route($f['sumber']) }}" data-param='@json($f['param'] ?? [])' @endif
+        @if ($f['tipe'] === 'select-ajax-multi') multiple @endif
+        @if ($f['tipe'] !== 'select') data-sumber="{{ route($f['sumber']) }}" data-param="{{ json_encode($f['param'] ?? []) }}"
+          data-filter-tetap="{{ json_encode($f['filter_tetap'] ?? []) }}" @endif
         {{ $wajib ? 'required' : '' }}>
         <option value=""></option>
         @foreach ($f['opsi'] ?? [] as $nilai => $teks)

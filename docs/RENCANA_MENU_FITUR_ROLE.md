@@ -110,7 +110,7 @@ Transisi status semua dokumen melewati **satu** service (`DokumenWorkflowService
    └─ Pangkat Golongan · Jabatan
 10. Standar Harga
    ├─ Kelompok Standar Harga
-   └─ Standar Harga (SSH/HSPK/ASB/SBU)
+   └─ Standar Harga (SSH/HSPK/ASB/SBU) + rekening belanja
 11. Pengaturan
    ├─ Perangkat Daerah
    ├─ Pegawai
@@ -431,7 +431,7 @@ Baris tanpa centang (`pihak-ketiga.delete`, `kontrak.delete`, `pegawai.delete`, 
 | 6 ✅ | Fondasi: `DokumenWorkflowService` (aturan di `config/dokumen_workflow.php`), `PenomoranService` (baris template F17 + counter per unit/bulan), Gate `akses-unit` + scope `aksesUnit()`, sidebar dari `config/menu.php` (tampil bila punya permission **dan** route sudah ada). Diuji di `tests/Feature/Fondasi` |
 | 7 | Refactor ke tabel baru, dipecah: |
 | 7a ✅ | **Referensi** (16 halaman) memakai pola data master bersama: `MasterDataController` + `MasterDataService` + view `master-data/index` + `public/assets/js/shared/master-data.js`, route `Route::masterData()`. Nomenklatur dengan masa berlaku (default: berlaku di TA aktif), akun 6 level per TA, label & mapping SPM/kemiskinan, jabatan sistem terkunci. Diuji di `tests/Feature/Referensi` + uji browser headless |
-| 7b | Standar Harga (kelompok, SSH/HSPK/ASB/SBU + rekening belanja) |
+| 7b ✅ | **Standar Harga**: kelompok (lintas tahun) dan item SSH/HSPK/ASB/SBU per TA. Kode diawali kode kelompok, otomatis bila dikosongkan (`<kelompok>.<urut 5 digit>`). Rekening belanja (akun belanja level 6) dipilih langsung di form (multi-select). Diuji di `tests/Feature/StandarHarga` + browser |
 | 7c | Penjadwalan (tahap & sub tahap, periode RPJMD, jadwal, dokumen penetapan) |
 | 7d | Pengaturan (perangkat daerah, pegawai, pejabat, penomoran F17, manajemen user, role & permission) |
 | 8 | Penganggaran: Renja → RKA → RAK → Pendapatan/Pembiayaan → Verifikasi → Penetapan |

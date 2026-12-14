@@ -97,8 +97,8 @@ return [
     ]],
 
     ['judul' => 'Standar Harga', 'ikon' => 'ki-price-tag', 'anak' => [
-        ['judul' => 'Kelompok Standar Harga', 'route' => 'kelompok_satuan_harga.index', 'permission' => 'standar-harga.view'],
-        ['judul' => 'Standar Harga', 'route' => 'data_ssh.index', 'permission' => 'standar-harga.view'],
+        ['judul' => 'Kelompok Standar Harga', 'route' => 'standar-harga.kelompok.index', 'permission' => 'standar-harga.view'],
+        ['judul' => 'Standar Harga (SSH/HSPK/ASB/SBU)', 'route' => 'standar-harga.item.index', 'permission' => 'standar-harga.view'],
     ]],
 
     ['judul' => 'Pengaturan', 'ikon' => 'ki-gear', 'anak' => [

@@ -57,12 +57,13 @@
       const sumber = $s.data('sumber');
       if (sumber) {
         const param = $s.data('param') || {};
+        const tetap = $s.data('filter-tetap') || {};
         opsi.minimumInputLength = 0;
         opsi.ajax = {
           url: sumber,
           delay: 300,
           data: (p) => {
-            const filter = {};
+            const filter = { ...tetap };
             Object.entries(param).forEach(([kunci, field]) => {
               const nilai = (diModal ? $form : $('#md_filter')).find(`[name="${diModal ? field : `filter[${field}]`}"]`).val();
               if (nilai) filter[kunci] = nilai;
@@ -167,6 +168,10 @@
     const $el = $form.find(`[name="${f.nama}"]`).not('[type=hidden]');
     if (f.tipe === 'switch') {
       $el.prop('checked', Number(nilai) === 1 || nilai === true);
+    } else if (f.tipe === 'select-ajax-multi') {
+      $el.empty();
+      (Array.isArray(nilai) ? nilai : []).forEach((id) => $el.append(new Option((teks || {})[id] || id, id, true, true)));
+      $el.trigger('change');
     } else if (f.tipe === 'select-ajax') {
       $el.empty().append('<option value=""></option>');
       if (nilai !== null && nilai !== '' && nilai !== undefined) $el.append(new Option(teks || nilai, nilai, true, true));
@@ -196,6 +201,7 @@
       const $el = $form.find(`[name="${f.nama}"]`).not('[type=hidden]');
       if ($el.prop('disabled')) return;
       if (f.tipe === 'switch') data[f.nama] = $el.is(':checked') ? 1 : 0;
+      else if (f.tipe === 'select-ajax-multi') data[f.nama] = $el.val() || [];
       else {
         const v = $el.val();
         data[f.nama] = v === '' ? null : v;

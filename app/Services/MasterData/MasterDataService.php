@@ -62,7 +62,8 @@ abstract class MasterDataService
         return DB::transaction(function () use ($data, $model) {
             $model ??= new ($this->model());
             $data = $this->siapkan($data, $model);
-            $model->fill($data)->save();
+            // hanya kolom $fillable; data lain (mis. daftar rekening) diproses di setelahSimpan()
+            $model->fill(array_intersect_key($data, array_flip($model->getFillable())))->save();
             $this->setelahSimpan($model, $data);
 
             return $model;
