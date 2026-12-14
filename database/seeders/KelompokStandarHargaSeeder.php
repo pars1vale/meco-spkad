@@ -6,7 +6,7 @@ use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
-class KelompokStandartHargaSeeder extends Seeder
+class KelompokStandarHargaSeeder extends Seeder
 {
     /**
      * Run the database seeds.
@@ -220,15 +220,14 @@ class KelompokStandartHargaSeeder extends Seeder
         ];
 
         foreach ($data as $item) {
-            DB::table('kelompok_standar_harga')->updateOrInsert(
-                ['kode_kelompok_standar_harga' => $item[0]],
-                [
-                    'nama_kelompok_standar_harga' => $item[1],
-                    'tipe_kelompok' => $item[2],
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]
-            );
+            // tipe (SSH/HSPK/ASB) kini milik standar_harga.tipe_standar_harga, bukan kelompok.
+            // insertOrIgnore: data yang sudah ada (mungkin sudah diubah lewat menu) tidak ditimpa.
+            DB::table('kelompok_standar_harga')->insertOrIgnore([
+                'kode_kel_standar_harga' => $item[0],
+                'nama_kel_standar_harga' => $item[1],
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
         }
 
         $this->command->info('Kelompok Standar Harga seeder completed successfully!');

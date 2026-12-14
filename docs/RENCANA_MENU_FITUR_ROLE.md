@@ -1,0 +1,438 @@
+# Rencana Menu, Fitur, Role & Permission — Meco SPKAD Terpadu
+
+> Integrasi modul **Penganggaran** (perbaikan) dan **Penatausahaan** (baru) di atas satu database
+> sesuai `ERD_Terpadu_v2_dengan_SPD.drawio`. Kode form F00–F21 mengikuti
+> `Prototype_Form_Penatausahaan_v2.drawio`.
+>
+> Status dokumen: **draf untuk konfirmasi** · 14-12-2026
+
+---
+
+## 1. Prinsip
+
+| Prinsip | Penerapan |
+|---|---|
+| **Alur** | Renja → RKA → Penetapan → DPA/RAK → SPD → SPP → SPM → SP2D (+ SPJ) |
+| **Arah dependensi satu arah** | Penatausahaan hanya **membaca** `unit`, `akun`, `dpa_rincian`, `spd`, rekening, bank. Penatausahaan **tidak menulis** ke tabel penganggaran. |
+| **Gerbang jadwal** | Flag `jadwal.allow_*` hanya menggerbang input penganggaran. SPP/SPM/SP2D digerbang oleh `jadwal.is_dpa_aktif` + status DPA (`disahkan_bud`/`dikunci`) + SPD tersedia. |
+| **Role ≠ Jabatan** | **Role (Spatie)** = apa yang boleh dilakukan di aplikasi. **Jabatan** (`unit_pejabat`) = siapa yang menandatangani dokumen (PA, KPA, PPK-SKPD, Bendahara, BUD, …). Keduanya terpisah. |
+| **Permission vs cakupan data** | Permission menentukan **aksi**. Cakupan **unit** ditentukan dari `users → pegawai_profil → pegawai.id_unit` (tahun berjalan). Role tingkat SKPD hanya melihat unitnya sendiri dan sub unitnya. Role tingkat Pemda punya permission `data.semua-unit`. |
+| **Pemisahan tugas** | Pembuat dokumen tidak boleh menjadi verifikator dokumen yang sama (dicek di Service, bukan hanya lewat role). |
+| **Penomoran** | Nomor resmi diberikan sesuai tabel `penomoran` (F17) di dalam `DB::transaction` + `lockForUpdate`. Nomor urut tanpa celah dan tidak dipakai ulang. |
+| **Jejak** | Setiap perubahan status ditulis ke `approval_log`. Penandatangan disimpan sebagai snapshot di `dokumen_penandatangan` saat cetak/terbit. |
+
+### Pola MVC yang dipakai
+
+```
+routes/dashboard/<modul>.php      → route group + middleware('permission:...')
+app/Http/Controllers/<Modul>/     → controller tipis: terima request, panggil service, kembalikan view/redirect
+app/Http/Requests/<Modul>/        → FormRequest: validasi input & authorize()
+app/Services/<Modul>/             → aturan bisnis, transaksi DB, transisi status, penomoran, approval_log
+app/Models/<Modul>/               → Eloquent: relasi, casts (encrypted, decimal), scope (tahun, unit)
+resources/views/<modul>/          → Blade (layout Metronic yang sudah ada)
+```
+
+Transisi status semua dokumen melewati **satu** service (`DokumenWorkflowService`). Service ini memvalidasi status asal → status tujuan, mengecek permission dan pemisahan tugas, lalu menulis `approval_log`.
+
+---
+
+## 2. Daftar Role
+
+| Kode role (Spatie) | Nama | Tingkat | Tugas utama |
+|---|---|---|---|
+| `super-admin` | Super Admin | Sistem | Semua akses (lewat `Gate::before`). Hanya untuk tim IT. |
+| `admin-anggaran` | Admin Anggaran (BKAD) | Pemda | Master referensi, standar harga, perangkat daerah, pegawai, jadwal, generate DPA |
+| `tapd` | Tim Anggaran (TAPD) | Pemda | Pagu indikatif, verifikasi Renja/RKA/DPA, buka-tutup jadwal, penetapan anggaran |
+| `bud` | PPKD / BUD (Kepala BKAD) | Pemda | Kebijakan SPD, penomoran, pengesahan DPA, otorisasi SPD, set DPA aktif |
+| `kuasa-bud` | Kuasa BUD | Pemda | Terima/tolak SPM, terbitkan, cairkan & batalkan SP2D, otorisasi SPD |
+| `penyusun-spd` | Penyusun SPD (BKAD) | Pemda | Menyusun dan mengajukan SPD |
+| `pa-kpa` | PA / KPA (Kepala SKPD) | SKPD | Mengajukan Renja/RKA/DPA, memverifikasi & menandatangani SPM lalu mengirim ke BUD, menetapkan pejabat unit |
+| `ppk-skpd` | PPK-SKPD | SKPD | Verifikasi SPP, menyiapkan SPM, pengesahan SPJ, mengelola kontrak. PPK dan PPK-SKPD dijabat **satu orang** (satu jabatan `PPK_SKPD`) |
+| `operator-skpd` | Operator / Penyusun Anggaran SKPD | SKPD | Input Renja, RKA belanja, RAK, RKA pendapatan & pembiayaan |
+| `bendahara-pengeluaran` | Bendahara Pengeluaran | SKPD | SPP, SPJ, pihak ketiga, kontrak |
+| `pptk` | PPTK | SKPD | Mengelola pihak ketiga, melihat kontrak & SPP terkait kegiatannya |
+| `pimpinan` | Pimpinan / Pemantau | Pemda | Hanya-baca: dashboard, monitoring, laporan |
+
+**Role lama** (`kepala bidang`, `sekretaris`, `staff`) **dibuang, tidak dipetakan** (keputusan opsi A). Role lama hanya mengatur menu User & Role. Seeder membuat 12 role baru dan satu akun `admin` (role `super-admin`). Akun `god`, `spv`, `superadmin` tidak dibuat ulang. Akun pengguna asli dibuat lewat Manajemen User setelah data pegawai tersedia.
+
+---
+
+## 3. Struktur Menu (Sidebar)
+
+```
+1. Dashboard
+   ├─ Dashboard Anggaran
+   └─ Dashboard Penatausahaan (F00)
+2. Penganggaran
+   ├─ Renja / Sub Kegiatan
+   ├─ RKA Belanja
+   ├─ Anggaran Kas (RAK)
+   ├─ RKA Pendapatan
+   ├─ RKA Pembiayaan
+   ├─ Verifikasi TAPD
+   ├─ Penetapan Anggaran
+   └─ Rekap & Cetak RKA
+3. DPA
+   └─ Daftar DPA
+4. SPD
+   ├─ Kebijakan SPD (F16)
+   ├─ Daftar SPD (F18–F19)
+   └─ Otorisasi SPD (F20)
+5. Penatausahaan Pengeluaran
+   ├─ SPP (F01–F04)
+   ├─ SPM (F05–F06)
+   ├─ SP2D (F07–F08c)
+   └─ SPJ (F09–F11)
+6. Data Penatausahaan
+   ├─ Pihak Ketiga (F12)
+   ├─ Kontrak (F13)
+   ├─ Rekening SKPD
+   ├─ Besaran UP
+   └─ Bank & RKUD
+7. Monitoring & Laporan
+   ├─ Monitoring Sisa Pagu (F15)
+   ├─ Laporan Anggaran
+   └─ Laporan Penatausahaan
+8. Penjadwalan
+   ├─ Tahap & Sub Tahap
+   ├─ Periode RPJMD
+   ├─ Jadwal
+   └─ Dokumen Penetapan
+9. Referensi
+   ├─ Urusan · Bidang Urusan · Program · Kegiatan · Sub Kegiatan
+   ├─ Akun / Rekening
+   ├─ Sumber Dana
+   ├─ Satuan
+   ├─ Wilayah
+   ├─ Label Prioritas
+   ├─ Mapping Sub Kegiatan – SPM
+   ├─ Mapping Sub Kegiatan – Kemiskinan
+   └─ Pangkat Golongan · Jabatan
+10. Standar Harga
+   ├─ Kelompok Standar Harga
+   └─ Standar Harga (SSH/HSPK/ASB/SBU)
+11. Pengaturan
+   ├─ Perangkat Daerah
+   ├─ Pegawai
+   ├─ Pejabat Pengelola Keuangan
+   ├─ Penomoran Dokumen (F17)
+   ├─ Manajemen User
+   └─ Role & Permission
+```
+
+Menu yang tidak punya satu pun permission yang dimiliki user **disembunyikan** (`@canany` di `sidebar.blade.php`).
+
+### Pemetaan menu lama → baru
+
+| Menu lama | Menjadi |
+|---|---|
+| RKPD › Tahap Penjadwalan, Sub Tahap, Jadwal RKPD | Penjadwalan › Tahap & Sub Tahap, Jadwal (satu tabel `jadwal` untuk semua modul) |
+| RKPD › Renja | Penganggaran › Renja / Sub Kegiatan |
+| Dokumen Anggaran › RKA SKPD, RKA Rekap Belanja | Penganggaran › Rekap & Cetak RKA |
+| Dokumen Anggaran › RKA Pendapatan, menu Pendapatan | Penganggaran › RKA Pendapatan |
+| Dokumen Anggaran › RKA Pembiayaan, Pembiayaan › Penerimaan/Pengeluaran | Penganggaran › RKA Pembiayaan (penerimaan/pengeluaran dibedakan dari akun 6.1 / 6.2) |
+| Pengaturan › Profil › Perangkat Daerah | Pengaturan › Perangkat Daerah |
+| Pengaturan › User › Penyelia Keuangan | Pengaturan › Pejabat Pengelola Keuangan |
+| Pengaturan › User › Manage User, Role | Pengaturan › Manajemen User, Role & Permission |
+| Referensi › Mapping SPM / Kemiskinan (sebelumnya 404) | Diimplementasikan |
+
+---
+
+## 4. Rincian Menu & Fitur
+
+Kolom **Permission** menyebut permission yang menggerbang fitur tersebut. Daftar lengkap ada di §6.
+
+### 4.1 Dashboard
+
+| Menu | Tabel | Fitur | Permission |
+|---|---|---|---|
+| Dashboard Anggaran | `sub_keg_bl`, `rka_*`, `dpa` | Kartu pagu vs rincian per SKPD; progres status Renja/RKA per jadwal; jumlah dokumen menunggu verifikasi | `dashboard.view` |
+| Dashboard Penatausahaan (F00) | `spp`, `spm`, `sp2d`, `spj` | Kartu: SPP menunggu verifikasi, SPM menunggu BUD, SP2D terbit bulan ini, SPJ belum di-GU-kan; daftar **"Tugas saya"** sesuai permission | `penatausahaan.view` |
+
+Header global (sudah ada, diperluas): pilih **Tahun Anggaran**, tampilkan unit pengguna dan jadwal aktif / DPA aktif.
+
+### 4.2 Penganggaran
+
+| Menu | Tabel | Fitur | Permission |
+|---|---|---|---|
+| **Renja / Sub Kegiatan** | `sub_keg_bl`, `sub_keg_bl_indikator`, `_lokasi`, `_sumberdana`, `_label` | Daftar sub kegiatan per unit & jadwal; tambah sub kegiatan (pilih nomenklatur yang `berlaku` di tahun itu); indikator capaian/keluaran/hasil; lokasi (wilayah); sumber dana + nominal (**Σ nominal = pagu**); label prioritas; waktu pelaksanaan; prakiraan maju n+1/n+2; pagu indikatif (input TAPD); salin dari jadwal sebelumnya (`id_sub_keg_bl_asal`) | `renja.view` · `.create` · `.edit` · `.delete` · `.set-pagu` · `.ajukan` |
+| **RKA Belanja** | `rka_kelompok`, `rka_rincian`, `rka_koefisien` | Kelompok paket/subtitle; rincian komponen dari standar harga (hanya akun yang terpetakan di `standar_harga_rek_belanja`, akun daun belanja); koefisien maks. 4 baris → `volume_total`; PPN; `total_harga` dihitung server; sumber dana per rincian; batas **Σ rincian ≤ pagu indikatif**; `pagu_rincian` di-cache; garis versi `id_rincian_akar` | `rka-belanja.view` · `.create` · `.edit` · `.delete` · `.ajukan` |
+| **Anggaran Kas (RAK)** | `rak_rincian` | Isi nilai per bulan (1–12) per rincian; bagi rata otomatis; validasi **Σ RAK = total_harga**; hanya saat `jadwal.allow_rak` | `rak.view` · `rak.edit` |
+| **RKA Pendapatan** | `rka_pendapatan` | CRUD per unit & jadwal; akun jenis pendapatan; sumber dana opsional; ajukan | `rka-pendapatan.view` · `.create` · `.edit` · `.delete` · `.ajukan` |
+| **RKA Pembiayaan** | `rka_pembiayaan` | Sama seperti pendapatan; filter penerimaan (6.1) / pengeluaran (6.2) | `rka-pembiayaan.view` · `.create` · `.edit` · `.delete` · `.ajukan` |
+| **Verifikasi TAPD** | `sub_keg_bl`, `rka_*`, `approval_log` | Kotak masuk dokumen berstatus `diajukan`; setujui / tolak (alasan wajib); riwayat persetujuan | `renja.verifikasi` · `rka-belanja.verifikasi` · `rka-pendapatan.verifikasi` · `rka-pembiayaan.verifikasi` |
+| **Penetapan Anggaran** | `sub_keg_bl`, `jadwal`, `dokumen_penetapan` | Tetapkan & kunci seluruh dokumen satu jadwal setelah Perda/Perkada; cek wajib: Σ rincian = pagu, Σ sumber dana = pagu, Σ RAK = rincian | `penetapan.tetapkan` |
+| **Rekap & Cetak RKA** | semua `rka_*` | Rekap belanja per SKPD/program/kegiatan/sub kegiatan/akun/sumber dana; cetak RKA-SKPD, RKA rincian, RKA pendapatan & pembiayaan (PDF, dompdf) | `rka.cetak` |
+
+### 4.3 DPA
+
+| Menu | Tabel | Fitur | Permission |
+|---|---|---|---|
+| **Daftar DPA** | `dpa`, `dpa_rincian` | Generate DPA dari jadwal yang sudah ditetapkan (snapshot rincian, menyalin `id_rincian_akar` & `id_sumberdana_subkeg`); per jenis belanja/pendapatan/pembiayaan; ajukan → verifikasi TAPD → sahkan BUD → kunci; snapshot TTD; cetak DPA; cek **DPA = APBD** | `dpa.view` · `.generate` · `.ajukan` · `.verifikasi` · `.sahkan` · `.kunci` · `.cetak` |
+
+### 4.4 SPD
+
+| Kode | Menu | Tabel | Fitur | Permission |
+|---|---|---|---|---|
+| F16 | **Kebijakan SPD** | `kebijakan_spd`, `periode_spd`, `penerbitan_spd` | Pilih periode (bulan/triwulan/semester) & level penerbitan per tahun; terkunci setelah SPD pertama disahkan | `kebijakan-spd.view` · `.edit` |
+| F18 | **Daftar SPD** | `spd` | Filter bulan/periode/jadwal/status/unit | `spd.view` |
+| F19 | **Form SPD** | `spd`, `spd_rincian` | Pilih unit & periode (sesuai `kebijakan_spd`); rincian sesuai level penerbitan; satu SPD aktif per unit per periode (contoh Yahukimo: bulanan + per-SKPD = 12 SPD/SKPD/tahun, berlanjut di jadwal pergeseran/perubahan); header SPD tidak menunjuk satu DPA, hubungan ke DPA lewat rincian; batas **Σ SPD kumulatif ≤ Σ RAK kumulatif** (dihitung per unit-sub kegiatan-akun lintas versi jadwal); simpan draft; ajukan | `spd.create` · `.edit` · `.ajukan` |
+| F20 | **Otorisasi SPD** | `spd`, `penomoran`, `approval_log` | Setujui (nomor resmi diberikan) / tolak; batalkan | `spd.otorisasi` · `spd.batal` |
+| F21 | **Cetak SPD** | `spd`, `spd_rincian`, `dokumen_penandatangan` | Surat + lampiran sampai level rekening; snapshot penandatangan | `spd.cetak` |
+
+### 4.5 Penatausahaan Pengeluaran
+
+| Kode | Menu | Tabel | Fitur | Permission |
+|---|---|---|---|---|
+| F01 | **Daftar SPP** | `spp` | Filter jenis/status/bulan; unit dibatasi sesuai role | `spp.view` |
+| F02 | **Form SPP** | `spp`, `spp_rincian`, `spp_potongan` | Jenis UP / GU / TU / LS-Gaji / LS-Barjas / LS-Lainnya; acuan SPD; UP: rekening SKPD + besaran UP; GU/TU: SPJ acuan; LS: pihak ketiga (wajib) + kontrak; potongan pajak (kode billing); Σ rincian = nilai SPP | `spp.create` · `.edit` · `.delete` · `.ajukan` |
+| F03 | **Pilih Rincian DPA** (modal) | `dpa_rincian` + sisa pagu | Hanya DPA aktif; tampilkan pagu, realisasi, outstanding, sisa; tolak bila melebihi sisa pagu | `spp.create` |
+| F04 | **Verifikasi SPP** | `spp`, `approval_log` | Setujui / tolak (alasan wajib); verifikator ≠ pembuat | `spp.verifikasi` |
+| — | Batal SPP | `spp` | Batalkan SPP yang belum menjadi SPM | `spp.batal` |
+| F05 | **Daftar SPM + SPP siap SPM** | `spm`, `spp` | Antrian SPP `disetujui` tanpa SPM (1 SPP = 1 SPM); PPK-SKPD membuat SPM dari antrian ini | `spm.view` · `spm.create` |
+| F06 | **Form SPM** | `spm`, `dokumen_penandatangan` | **PPK-SKPD menyiapkan**: nilai disalin dari SPP, potongan & nilai bersih. **PA/KPA memverifikasi & menandatangani**, lalu mengirim ke BUD (atau mengembalikan ke PPK-SKPD dengan alasan); batal | `spm.create` · `spm.edit` (PPK-SKPD) · `spm.kirim-bud` · `spm.kembalikan` (PA/KPA) · `spm.batal` |
+| F07 | **Antrian SPM & Daftar SP2D** | `spm`, `sp2d` | SPM `diajukan_ke_bud` dari semua SKPD; terima / tolak SPM | `sp2d.view` · `spm.terima-bud` |
+| F08 | **Penerbitan SP2D** | `sp2d`, `rkud`, `dokumen_penandatangan` | Pilih RKUD; tujuan bayar = pihak ketiga (LS) / rekening SKPD (UP/GU/TU); nomor resmi | `sp2d.terbitkan` |
+| F08b | **Pencairan SP2D** | `sp2d` | Tanggal cair + no. referensi bank (wajib) | `sp2d.cairkan` |
+| F08c | **Pembatalan SP2D** | `sp2d` | Alasan batal wajib; nilai kembali ke sisa pagu | `sp2d.batal` |
+| F09 | **Daftar SPJ** | `spj` | Filter jenis/status/periode | `spj.view` |
+| F10 | **Form SPJ** | `spj`, `spj_rincian` | Bukti per rincian DPA (tanggal, nomor, pihak ketiga); Σ rincian = total SPJ; ajukan | `spj.create` · `.edit` · `.ajukan` |
+| F11 | **Pengesahan SPJ** | `spj`, `approval_log` | Sahkan / tolak; SPJ yang sah menjadi dasar GU/TU dan diakui sebagai realisasi | `spj.sahkan` |
+| F14 | **Cetak dokumen** (modal) | `dokumen_penandatangan` | Cetak SPP/SPM/SP2D/SPJ dengan snapshot penandatangan dari `unit_pejabat` | `spp.cetak` · `spm.cetak` · `sp2d.cetak` · `spj.cetak` |
+| — | Riwayat Persetujuan (komponen) | `approval_log` | Timeline status, tertanam di F04/F06/F08/F11, DPA, SPD, RKA | ikut permission `*.view` dokumen |
+
+### 4.6 Data Penatausahaan
+
+| Kode | Menu | Tabel | Fitur | Permission |
+|---|---|---|---|---|
+| F12 | **Pihak Ketiga** | `pihak_ketiga` | CRUD rekanan/pegawai/bendahara; NPWP terenkripsi (ditampilkan dengan masking); rekening bank | `pihak-ketiga.view` · `.create` · `.edit` · `.delete` |
+| F13 | **Kontrak** | `kontrak` | Dikelola **PPK-SKPD**; CRUD per unit & sub kegiatan; nomor unik per unit-tahun; nilai kontrak vs realisasi SPP LS | `kontrak.view` · `.create` · `.edit` · `.delete` |
+| — | **Rekening SKPD** | `rekening_skpd` | Rekening bendahara per unit per tahun; aktif/nonaktif | `rekening-skpd.view` · `.edit` |
+| — | **Besaran UP** | `besaran_up` | Besaran UP & UP-KKPD per unit per tahun | `besaran-up.view` · `.edit` |
+| — | **Bank & RKUD** | `bank`, `jenis_rkud`, `rkud` | Master bank, jenis RKUD, rekening kas umum daerah | `kas-daerah.view` · `.edit` |
+
+### 4.7 Monitoring & Laporan
+
+| Kode | Menu | Sumber | Fitur | Permission |
+|---|---|---|---|---|
+| F15 | **Monitoring Sisa Pagu** | `dpa_rincian`, `spp`, `sp2d`, `spj`, `spd` | Per sub kegiatan / rekening / sumber dana; pagu DPA, realisasi (**LS = SP2D terbit; UP/GU/TU = SPJ disahkan**), outstanding (SPP berjalan), sisa pagu, % serapan, posisi SPD; per tanggal | `monitoring-pagu.view` |
+| — | **Laporan Anggaran** | `rka_*`, `dpa*` | Rekap APBD per SKPD/urusan/program/sumber dana/label; perbandingan antar jadwal (murni vs perubahan) | `laporan-anggaran.view` |
+| — | **Laporan Penatausahaan** | `spp`…`sp2d`, `spj` | Register SPP/SPM/SP2D/SPJ; realisasi per SKPD & sumber dana; rekap potongan pajak | `laporan-penatausahaan.view` |
+
+### 4.8 Penjadwalan
+
+| Menu | Tabel | Fitur | Permission |
+|---|---|---|---|
+| **Tahap & Sub Tahap** | `tahap`, `sub_tahap` | CRUD tahap per modul (RKPD/RENJA/ANGGARAN/PENATAUSAHAAN), urutan, default `allow_*` | `jadwal.create` · `.edit` · `.delete` |
+| **Periode RPJMD** | `periode_rpjmd` | CRUD periode 5 tahunan | `jadwal.create` · `.edit` |
+| **Jadwal** | `jadwal`, `jadwal_unit` | Buat jadwal (salin dari jadwal sumber); atur waktu & flag `allow_*`; buka / tutup / kunci; perpanjangan per unit (alasan wajib); tandai **DPA aktif** (hanya satu per tahun) | `jadwal.view` · `.create` · `.edit` · `.delete` · `.ubah-status` · `.perpanjangan-unit` · `.set-dpa-aktif` |
+| **Dokumen Penetapan** | `dokumen_penetapan` | Unggah Perda APBD / Perkada penjabaran / perubahan per jadwal | `dokumen-penetapan.view` · `.edit` |
+
+### 4.9 Referensi & Standar Harga
+
+| Menu | Tabel | Fitur | Permission |
+|---|---|---|---|
+| Urusan … Sub Kegiatan | `urusan` … `sub_kegiatan` | CRUD hierarkis; masa berlaku (`berlaku_dari`/`berlaku_sampai`); aktif/nonaktif; impor Excel | `referensi.*` |
+| Akun / Rekening | `akun` | Pohon akun per tahun; flag jenis belanja; impor | `referensi.*` |
+| Sumber Dana, Satuan, Wilayah, Label Prioritas | masing-masing | CRUD; wilayah hierarkis | `referensi.*` |
+| Mapping SPM / Kemiskinan | `spm_label`, `kemiskinan_label`, `mapping_*` | Label per tahun + pemetaan ke sub kegiatan | `referensi.*` |
+| Pangkat Golongan, Jabatan | `pangkat_golongan`, `jabatan` | CRUD (kode jabatan dikunci untuk 10 kode sistem) | `referensi.*` |
+| Kelompok Standar Harga | `kelompok_standar_harga` | CRUD | `standar-harga.*` |
+| Standar Harga | `standar_harga`, `standar_harga_rek_belanja` | CRUD SSH/HSPK/ASB/SBU per tahun; mapping ke akun belanja; TKDN/PDN; impor | `standar-harga.*` |
+
+`referensi.*` = `.view` · `.create` · `.edit` · `.delete` · `.import`; begitu juga `standar-harga.*`.
+
+### 4.10 Pengaturan
+
+| Menu | Tabel | Fitur | Permission |
+|---|---|---|---|
+| Perangkat Daerah | `unit`, `unit_bidang_urusan` | SKPD & sub unit per tahun; bidang urusan (maks. 3) | `unit.view` · `.create` · `.edit` · `.delete` |
+| Pegawai | `pegawai_profil`, `pegawai` | Profil (NIK/NPWP terenkripsi), penempatan unit per tahun, atasan | `pegawai.view` · `.create` · `.edit` · `.delete` |
+| Pejabat Pengelola Keuangan | `unit_pejabat` | Tetapkan PA/KPA/PPK-SKPD/PPTK/Bendahara per unit + masa berlaku; BUD/Kuasa BUD/PPKD di unit BKAD; sumber penandatangan dokumen | `pejabat.view` · `pejabat.edit` |
+| Penomoran Dokumen (F17) | `penomoran` | Format nomor, cakupan global/unit, reset tahunan/bulanan, saat nomor diberikan; nomor terakhir hanya-baca | `penomoran.view` · `penomoran.edit` |
+| Manajemen User | `users` | CRUD user, tautkan ke pegawai, aktif/nonaktif, reset password, assign role | `user.view` · `.create` · `.edit` · `.delete` |
+| Role & Permission | Spatie | CRUD role & assign permission (sudah ada) | `role.view` · `.create` · `.edit` · `.delete` |
+
+---
+
+## 5. Alur Status & Permission Transisi
+
+Semua transisi melewati `DokumenWorkflowService` dan dicatat di `approval_log`.
+
+| Dokumen | Dari → Ke | Aksi | Permission |
+|---|---|---|---|
+| **sub_keg_bl / RKA** | draft → diajukan | Ajukan | `renja.ajukan` / `rka-belanja.ajukan` |
+| | diajukan → verifikasi_tapd → divalidasi | Verifikasi | `renja.verifikasi` / `rka-belanja.verifikasi` |
+| | diajukan / verifikasi_tapd → ditolak → draft | Tolak (alasan) | idem |
+| | divalidasi → ditetapkan → dikunci | Penetapan | `penetapan.tetapkan` |
+| **dpa** | draft → diajukan → verifikasi_tapd | Ajukan / verifikasi | `dpa.ajukan` / `dpa.verifikasi` |
+| | verifikasi_tapd → disahkan_bud → dikunci | Sahkan / kunci | `dpa.sahkan` / `dpa.kunci` |
+| **spd** | draft → diajukan | Ajukan | `spd.ajukan` |
+| | diajukan → diotorisasi_bud (nomor resmi) → dikunci | Otorisasi | `spd.otorisasi` |
+| | * → dibatalkan | Batal | `spd.batal` |
+| **spp** | draft → diajukan | Ajukan | `spp.ajukan` |
+| | diajukan → diverifikasi_ppk → disetujui | Verifikasi | `spp.verifikasi` |
+| | diajukan → ditolak | Tolak (alasan) | `spp.verifikasi` |
+| | draft / diajukan / disetujui (belum SPM) → dibatalkan | Batal | `spp.batal` |
+| **spm** | (baru) → draft | Siapkan SPM (PPK-SKPD) | `spm.create` · `spm.edit` |
+| | draft → diajukan_ke_bud | Verifikasi, tanda tangan & kirim (PA/KPA) | `spm.kirim-bud` |
+| | draft → draft (catatan di approval_log) | Kembalikan ke PPK-SKPD (alasan wajib) | `spm.kembalikan` |
+| | diajukan_ke_bud → diterima_bud / ditolak | Terima / tolak | `spm.terima-bud` |
+| | draft / ditolak → dibatalkan | Batal | `spm.batal` |
+| **sp2d** | (baru) → diterbitkan (nomor resmi) | Terbitkan | `sp2d.terbitkan` |
+| | diterbitkan → dicairkan | Cairkan | `sp2d.cairkan` |
+| | diterbitkan → dibatalkan | Batal (alasan) | `sp2d.batal` |
+| **spj** | draft → diajukan | Ajukan | `spj.ajukan` |
+| | diajukan → disahkan_ppk / ditolak | Sahkan / tolak | `spj.sahkan` |
+
+---
+
+## 6. Matriks Role × Permission
+
+`super-admin` mendapat semua akses melalui `Gate::before`, jadi tidak dicantumkan.
+Singkatan: **ADM** admin-anggaran · **TAPD** tapd · **BUD** bud · **KB** kuasa-bud · **PS** penyusun-spd · **PA** pa-kpa · **PPK** ppk-skpd · **OPR** operator-skpd · **BP** bendahara-pengeluaran · **PT** pptk · **PIM** pimpinan
+
+| Permission | ADM | TAPD | BUD | KB | PS | PA | PPK | OPR | BP | PT | PIM |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| **Cakupan** | | | | | | | | | | | |
+| `data.semua-unit` | ✓ | ✓ | ✓ | ✓ | ✓ | | | | | | ✓ |
+| **Dashboard** | | | | | | | | | | | |
+| `dashboard.view` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `penatausahaan.view` | | | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | ✓ | ✓ |
+| **Penganggaran** | | | | | | | | | | | |
+| `renja.view` | ✓ | ✓ | ✓ | | | ✓ | ✓ | ✓ | | ✓ | ✓ |
+| `renja.create` · `.edit` · `.delete` | | | | | | | | ✓ | | | |
+| `renja.set-pagu` | | ✓ | | | | | | | | | |
+| `renja.ajukan` | | | | | | ✓ | | | | | |
+| `renja.verifikasi` | | ✓ | | | | | | | | | |
+| `rka-belanja.view` | ✓ | ✓ | ✓ | | | ✓ | ✓ | ✓ | | ✓ | ✓ |
+| `rka-belanja.create` · `.edit` · `.delete` | | | | | | | | ✓ | | | |
+| `rka-belanja.ajukan` | | | | | | ✓ | | | | | |
+| `rka-belanja.verifikasi` | | ✓ | | | | | | | | | |
+| `rak.view` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `rak.edit` | | | | | | | | ✓ | | | |
+| `rka-pendapatan.view` | ✓ | ✓ | ✓ | | | ✓ | ✓ | ✓ | | | ✓ |
+| `rka-pendapatan.create` · `.edit` · `.delete` | | | | | | | | ✓ | | | |
+| `rka-pendapatan.ajukan` | | | | | | ✓ | | | | | |
+| `rka-pendapatan.verifikasi` | | ✓ | | | | | | | | | |
+| `rka-pembiayaan.view` | ✓ | ✓ | ✓ | | | ✓ | ✓ | ✓ | | | ✓ |
+| `rka-pembiayaan.create` · `.edit` · `.delete` | | | | | | | | ✓ | | | |
+| `rka-pembiayaan.ajukan` | | | | | | ✓ | | | | | |
+| `rka-pembiayaan.verifikasi` | | ✓ | | | | | | | | | |
+| `penetapan.tetapkan` | | ✓ | | | | | | | | | |
+| `rka.cetak` | ✓ | ✓ | ✓ | | | ✓ | ✓ | ✓ | | ✓ | ✓ |
+| **DPA** | | | | | | | | | | | |
+| `dpa.view` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `dpa.generate` | ✓ | | | | | | | | | | |
+| `dpa.ajukan` | | | | | | ✓ | | | | | |
+| `dpa.verifikasi` | | ✓ | | | | | | | | | |
+| `dpa.sahkan` · `dpa.kunci` | | | ✓ | | | | | | | | |
+| `dpa.cetak` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| **SPD** | | | | | | | | | | | |
+| `kebijakan-spd.view` | | | ✓ | ✓ | ✓ | | | | | | ✓ |
+| `kebijakan-spd.edit` | | | ✓ | | | | | | | | |
+| `spd.view` | | | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | ✓ | ✓ |
+| `spd.create` · `.edit` · `.ajukan` | | | | | ✓ | | | | | | |
+| `spd.otorisasi` | | | ✓ | ✓ | | | | | | | |
+| `spd.batal` | | | ✓ | | | | | | | | |
+| `spd.cetak` | | | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | | |
+| **SPP** | | | | | | | | | | | |
+| `spp.view` | | | ✓ | ✓ | | ✓ | ✓ | | ✓ | ✓ | ✓ |
+| `spp.create` · `.edit` · `.delete` · `.ajukan` | | | | | | | | | ✓ | | |
+| `spp.verifikasi` | | | | | | | ✓ | | | | |
+| `spp.batal` | | | | | | ✓ | | | ✓ | | |
+| `spp.cetak` | | | | ✓ | | ✓ | ✓ | | ✓ | ✓ | |
+| **SPM** | | | | | | | | | | | |
+| `spm.view` | | | ✓ | ✓ | | ✓ | ✓ | | ✓ | | ✓ |
+| `spm.create` · `.edit` | | | | | | | ✓ | | | | |
+| `spm.kirim-bud` · `.kembalikan` | | | | | | ✓ | | | | | |
+| `spm.batal` | | | | | | ✓ | ✓ | | | | |
+| `spm.terima-bud` | | | ✓ | ✓ | | | | | | | |
+| `spm.cetak` | | | ✓ | ✓ | | ✓ | ✓ | | ✓ | | |
+| **SP2D** | | | | | | | | | | | |
+| `sp2d.view` | | | ✓ | ✓ | | ✓ | ✓ | | ✓ | | ✓ |
+| `sp2d.terbitkan` · `.cairkan` | | | | ✓ | | | | | | | |
+| `sp2d.batal` | | | ✓ | ✓ | | | | | | | |
+| `sp2d.cetak` | | | ✓ | ✓ | | ✓ | | | ✓ | | |
+| **SPJ** | | | | | | | | | | | |
+| `spj.view` | | | ✓ | ✓ | | ✓ | ✓ | | ✓ | | ✓ |
+| `spj.create` · `.edit` · `.ajukan` | | | | | | | | | ✓ | | |
+| `spj.sahkan` | | | | | | | ✓ | | | | |
+| `spj.cetak` | | | | | | ✓ | ✓ | | ✓ | | |
+| **Data Penatausahaan** | | | | | | | | | | | |
+| `pihak-ketiga.view` | | | | ✓ | | ✓ | ✓ | | ✓ | ✓ | |
+| `pihak-ketiga.create` · `.edit` | | | | | | | | | ✓ | ✓ | |
+| `pihak-ketiga.delete` | | | | | | | | | | | |
+| `kontrak.view` | | | | ✓ | | ✓ | ✓ | | ✓ | ✓ | |
+| `kontrak.create` · `.edit` | | | | | | | ✓ | | | | |
+| `kontrak.delete` | | | | | | | | | | | |
+| `rekening-skpd.view` | | | ✓ | ✓ | | ✓ | ✓ | | ✓ | | |
+| `rekening-skpd.edit` | | | ✓ | | | | | | | | |
+| `besaran-up.view` | | | ✓ | ✓ | | ✓ | ✓ | | ✓ | | |
+| `besaran-up.edit` | | | ✓ | | | | | | | | |
+| `kas-daerah.view` | | | ✓ | ✓ | | | | | | | |
+| `kas-daerah.edit` | | | ✓ | | | | | | | | |
+| **Monitoring & Laporan** | | | | | | | | | | | |
+| `monitoring-pagu.view` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `laporan-anggaran.view` | ✓ | ✓ | ✓ | | | ✓ | | ✓ | | | ✓ |
+| `laporan-penatausahaan.view` | | | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | | ✓ |
+| **Penjadwalan** | | | | | | | | | | | |
+| `jadwal.view` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `jadwal.create` · `.edit` · `.delete` | ✓ | | | | | | | | | | |
+| `jadwal.ubah-status` · `.perpanjangan-unit` | ✓ | ✓ | | | | | | | | | |
+| `jadwal.set-dpa-aktif` | | | ✓ | | | | | | | | |
+| `dokumen-penetapan.view` | ✓ | ✓ | ✓ | | | ✓ | | | | | ✓ |
+| `dokumen-penetapan.edit` | ✓ | | | | | | | | | | |
+| **Referensi & Standar Harga** | | | | | | | | | | | |
+| `referensi.view` · `standar-harga.view` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `referensi.create` · `.edit` · `.delete` · `.import` | ✓ | | | | | | | | | | |
+| `standar-harga.create` · `.edit` · `.delete` · `.import` | ✓ | | | | | | | | | | |
+| **Pengaturan** | | | | | | | | | | | |
+| `unit.view` | ✓ | ✓ | ✓ | | | | | | | | ✓ |
+| `unit.create` · `.edit` · `.delete` | ✓ | | | | | | | | | | |
+| `pegawai.view` | ✓ | | | | | ✓ | | | | | |
+| `pegawai.create` · `.edit` | ✓ | | | | | | | | | | |
+| `pegawai.delete` | | | | | | | | | | | |
+| `pejabat.view` | ✓ | | ✓ | | | ✓ | | | | | |
+| `pejabat.edit` | ✓ | | | | | ✓ | | | | | |
+| `penomoran.view` · `.edit` | | | ✓ | | | | | | | | |
+| `user.view` | ✓ | | | | | | | | | | |
+| `user.create` · `.edit` · `.delete` | | | | | | | | | | | |
+| `role.view` · `.create` · `.edit` · `.delete` | | | | | | | | | | | |
+
+Baris tanpa centang (`pihak-ketiga.delete`, `kontrak.delete`, `pegawai.delete`, `user.*`, `role.*`) **hanya untuk super-admin**.
+
+**Total 131 permission.** Semuanya akan dibuat oleh seeder `RolePermissionSeeder` (ditulis ulang) dengan `firstOrCreate`, jadi aman dijalankan berulang.
+
+---
+
+## 7. Keputusan yang Masih Terbuka
+
+| # | Pertanyaan | Sementara mengikuti |
+|---|---|---|
+| 1 | ✅ **Diputuskan:** periode & penerbitan SPD mengikuti `periode_spd` / `penerbitan_spd` (contoh Yahukimo: bulanan, per-SKPD → 12 SPD/SKPD/tahun). Kolom `spd.id_dpa` **dihapus**; hubungan ke DPA lewat `spd_rincian`. | — |
+| 2 | ✅ **Diputuskan:** `approval_log.id_pegawai` tetap NOT NULL. Setiap akun yang menyetujui dokumen wajib ditautkan ke pegawai. | — |
+| 3 | ✅ **Diputuskan:** PPK-SKPD menyiapkan SPM; PA/KPA memverifikasi, menandatangani & mengirim ke BUD. | — |
+| 4 | ✅ **Diputuskan:** F13 Kontrak dikelola PPK-SKPD. PPK dan PPK-SKPD = satu orang, satu jabatan `PPK_SKPD`. | — |
+| 5 | ✅ **Diputuskan:** opsi A, mulai bersih (lihat §2). | — |
+| 6 | Aturan pengakuan realisasi (#13 di ERD) dan view `v_realisasi_rincian`. | LS = SP2D terbit; UP/GU/TU = SPJ disahkan (sesuai catatan prototipe) |
+
+---
+
+## 8. Urutan Implementasi (usulan)
+
+| Langkah | Isi |
+|---|---|
+| 1 ✅ | Migrasi skema (selesai, `database/migrations/2026_12_14_1000xx_*`) |
+| 2 ✅ | Dokumen ini |
+| 3 ✅ | Model Eloquent untuk semua tabel baru + perbaikan `User` (relasi, casts, scope tahun/unit) |
+| 4 ✅ | Seeder: role & permission (§6), jabatan (9 kode), 6 tahap standar (RKPD, Renja, Murni, Pergeseran, Perubahan, Penatausahaan; dapat diubah lewat menu), periode & penerbitan SPD, pangkat golongan, satuan, kelompok standar harga. Format penomoran **tidak** di-seed: diatur per tahun lewat menu F17 |
+| 5 ✅ | ETL data lama → tabel baru: `php artisan etl:legacy` (hanya TA 2026; jadwal "APBD Murni 2026 (impor SIPD)" dikunci; kepala SKPD → PA; `rka_kelompok` 2 tingkat). Membaca koneksi `legacy` (`db_spkad_lama`) |
+| 6 | Fondasi: `DokumenWorkflowService`, `PenomoranService`, scope unit, sidebar berbasis permission |
+| 7 | Refactor Referensi, Standar Harga, Pengaturan, Penjadwalan ke tabel baru |
+| 8 | Penganggaran: Renja → RKA → RAK → Pendapatan/Pembiayaan → Verifikasi → Penetapan |
+| 9 | DPA |
+| 10 | SPD (F16–F21) |
+| 11 | Data penatausahaan (F12, F13, rekening, UP, RKUD) |
+| 12 | SPP → SPM → SP2D → SPJ (F01–F11, F14) |
+| 13 | Dashboard, Monitoring Sisa Pagu (F15), Laporan |

@@ -5,7 +5,11 @@ namespace Database\Seeders;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
-class DataSatuanSeeder extends Seeder
+/**
+ * Satuan (dipindah dari DataSatuanSeeder / tabel data_satuan lama).
+ * insertOrIgnore: nama yang sudah ada (termasuk beda huruf besar/kecil, collation _ci) dilewati.
+ */
+class SatuanSeeder extends Seeder
 {
     public function run(): void
     {
@@ -407,15 +411,14 @@ class DataSatuanSeeder extends Seeder
             'Pak',
         ];
 
-        $insert = [];
-        foreach ($data as $nama) {
-            $insert[] = [
-                'nama_satuan' => $nama,
-                'created_at' => $now,
-                'updated_at' => $now,
-            ];
-        }
+        $rows = array_map(fn (string $nama) => [
+            'nama_satuan' => $nama,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ], $data);
 
-        DB::table('data_satuan')->insert($insert);
+        foreach (array_chunk($rows, 200) as $chunk) {
+            DB::table('satuan')->insertOrIgnore($chunk);
+        }
     }
 }
