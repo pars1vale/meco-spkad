@@ -2,307 +2,95 @@
 
 namespace App\Services\Referensi;
 
+use App\Exceptions\AturanBisnisException;
 use App\Models\Referensi\Akun;
-use App\Repositories\Referensi\AkunRepository;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
-use Exception;
+use App\Services\MasterData\MasterDataService;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
-class AkunService
+/**
+ * Bagan akun (rekening) per tahun anggaran, 6 tingkat: 5 > 5.1 > 5.1.02 > 5.1.02.01 > 5.1.02.01.01 > 5.1.02.01.01.0001.
+ * Level & jenis akun diturunkan dari induk; kode anak wajib diawali kode induk + '.'.
+ */
+class AkunService extends MasterDataService
 {
-    protected AkunRepository $repository;
+    public const JENIS = ['4' => 'pendapatan', '5' => 'belanja', '6' => 'pembiayaan'];
 
-    public function __construct(AkunRepository $repository)
+    public const FLAG = [
+        'is_gaji_asn' => 'Gaji ASN', 'is_barjas' => 'Barang & jasa', 'is_modal_tanah' => 'Modal tanah', 'is_bunga' => 'Bunga',
+        'is_subsidi' => 'Subsidi', 'is_hibah_uang' => 'Hibah uang', 'is_hibah_barang' => 'Hibah barang', 'is_sosial_uang' => 'Bansos uang',
+        'is_sosial_barang' => 'Bansos barang', 'is_bagi_hasil' => 'Bagi hasil', 'is_bankeu_umum' => 'Bankeu umum',
+        'is_bankeu_khusus' => 'Bankeu khusus', 'is_btt' => 'BTT', 'is_bos' => 'BOS',
+    ];
+
+    protected function model(): string
     {
-        $this->repository = $repository;
+        return Akun::class;
     }
 
-    /**
-     * Get datatables data for listing
-     */
-    public function getDatatablesData(array $request): array
+    public function kolomCari(): array
     {
-        $columns = [
-            0 => 'id',
-            1 => 'kode_akun',
-            2 => 'nama_akun',
-            3 => 'pendapatan',
-            4 => 'belanja',
-            5 => 'pembiayaan',
-        ];
-
-        $totalData = $this->repository->countActive();
-
-        $params = [
-            'search' => $request['search']['value'] ?? null,
-            'order' => $columns[$request['order'][0]['column']] ?? 'kode_akun',
-            'dir' => $request['order'][0]['dir'] ?? 'asc',
-            'start' => $request['start'] ?? 0,
-            'limit' => $request['length'] ?? 10,
-        ];
-
-        $result = $this->repository->getDatatablesData($params);
-
-        // Format data for DataTables
-        $data = [];
-        foreach ($result['data'] as $akun) {
-            $data[] = [
-                'id' => $akun->id,
-                'kode_akun' => $akun->kode_akun,
-                'nama_akun' => $akun->nama_akun,
-                'ket_akun' => $akun->ket_akun,
-                'is_pendapatan' => $akun->is_pendapatan,
-                'is_bl' => $akun->is_bl,
-                'is_pembiayaan' => $akun->is_pembiayaan,
-                'pendapatan' => $akun->is_pendapatan ? 'Ya' : 'Tidak',
-                'belanja' => $akun->is_bl ? 'Ya' : 'Tidak',
-                'pembiayaan' => $akun->is_pembiayaan ? 'Ya' : 'Tidak',
-            ];
-        }
-
-        return [
-            'draw' => intval($request['draw']),
-            'recordsTotal' => intval($totalData),
-            'recordsFiltered' => intval($result['total_filtered']),
-            'data' => $data
-        ];
+        return ['akun.kode_akun', 'akun.nama_akun'];
     }
 
-    /**
-     * Create new akun
-     */
-    public function create(array $data): Akun
+    public function urutDefault(): ?string
     {
-        DB::beginTransaction();
-        try {
-            // Calculate level from kode_akun
-            $level = strlen(str_replace([' ', '.', '-'], '', $data['kode_akun']));
-
-            $akunData = [
-                'kode_akun' => $data['kode_akun'],
-                'nama_akun' => $data['nama_akun'],
-                'ket_akun' => $data['keterangan_akun'] ?? null,
-                'level' => $level,
-                // Tipe utama
-                'is_pendapatan' => $data['is_pendapatan'] ?? false,
-                'is_bl' => $data['is_bl'] ?? false,
-                'is_pembiayaan' => $data['is_pembiayaan'] ?? false,
-                // Kategori khusus
-                'is_bos' => $data['is_bos'] ?? false,
-                'is_gaji_asn' => $data['is_gaji_asn'] ?? false,
-                'is_barjas' => $data['is_barjas'] ?? false,
-                'is_btt' => $data['is_btt'] ?? false,
-                'is_hibah_uang' => $data['is_hibah_uang'] ?? false,
-                'is_hibah_brg' => $data['is_hibah_brg'] ?? false,
-                'is_sosial_uang' => $data['is_sosial_uang'] ?? false,
-                'is_sosial_brg' => $data['is_sosial_brg'] ?? false,
-                'is_subsidi' => $data['is_subsidi'] ?? false,
-                'is_bagi_hasil' => $data['is_bagi_hasil'] ?? false,
-                'is_bunga' => $data['is_bunga'] ?? false,
-                'is_modal_tanah' => $data['is_modal_tanah'] ?? false,
-                'is_bankeu_umum' => $data['is_bankeu_umum'] ?? false,
-                'is_bankeu_khusus' => $data['is_bankeu_khusus'] ?? false,
-                // Default values
-                'active' => true,
-                'tahun_anggaran' => date('Y'),
-            ];
-
-            $akun = $this->repository->create($akunData);
-
-            DB::commit();
-
-            Log::info('Akun created successfully', ['id' => $akun->id, 'kode' => $akun->kode_akun]);
-
-            return $akun;
-        } catch (Exception $e) {
-            DB::rollBack();
-            Log::error('Failed to create akun', ['error' => $e->getMessage()]);
-            throw $e;
-        }
+        return 'akun.kode_akun';
     }
 
-    /**
-     * Update akun
-     */
-    public function update(int $id, array $data): Akun
+    public function query(array $filter = []): Builder
     {
-        DB::beginTransaction();
-        try {
-            $akun = $this->repository->findByIdOrFail($id);
+        return Akun::query()
+            ->where('akun.tahun_anggaran', $this->tahun())
+            ->when($filter['jenis_akun'] ?? null, fn ($q, $v) => $v === 'lainnya' ? $q->whereNull('jenis_akun') : $q->where('jenis_akun', $v))
+            ->when($filter['level'] ?? null, fn ($q, $v) => $q->where('level', $v))
+            ->when($filter['level_maks'] ?? null, fn ($q, $v) => $q->where('level', '<=', $v))
+            ->when(isset($filter['active']) && $filter['active'] !== '', fn ($q) => $q->where('akun.active', (bool) $filter['active']));
+    }
 
-            // Check if akun can be edited
-            if (!$akun->canEdit()) {
-                throw new Exception('Akun ini tidak dapat diedit karena terkunci atau tidak aktif');
+    public function label(Model $model): string
+    {
+        return $model->kode_akun.' – '.$model->nama_akun;
+    }
+
+    protected function siapkan(array $data, Model $model): array
+    {
+        $data['tahun_anggaran'] = $model->exists ? $model->tahun_anggaran : $this->tahun();
+        $kode = $data['kode_akun'] = trim($data['kode_akun']);
+
+        if (! empty($data['id_induk'])) {
+            $induk = Akun::query()->where('tahun_anggaran', $data['tahun_anggaran'])->findOrFail($data['id_induk']);
+
+            if ($model->exists && $induk->id === $model->id) {
+                throw new AturanBisnisException('Akun tidak dapat menjadi induk dirinya sendiri.');
+            }
+            if (! str_starts_with($kode, $induk->kode_akun.'.')) {
+                throw new AturanBisnisException("Kode akun harus diawali kode induk \"{$induk->kode_akun}.\".");
+            }
+            if ($induk->level >= 6) {
+                throw new AturanBisnisException('Akun level 6 (sub rincian objek) tidak dapat memiliki anak.');
             }
 
-            // Calculate level from kode_akun if changed
-            $level = strlen(str_replace([' ', '.', '-'], '', $data['kode_akun']));
-
-            $akunData = [
-                'kode_akun' => $data['kode_akun'],
-                'nama_akun' => $data['nama_akun'],
-                'ket_akun' => $data['keterangan_akun'] ?? null,
-                'level' => $level,
-                // Tipe utama
-                'is_pendapatan' => $data['is_pendapatan'] ?? false,
-                'is_bl' => $data['is_bl'] ?? false,
-                'is_pembiayaan' => $data['is_pembiayaan'] ?? false,
-                // Kategori khusus
-                'is_bos' => $data['is_bos'] ?? false,
-                'is_gaji_asn' => $data['is_gaji_asn'] ?? false,
-                'is_barjas' => $data['is_barjas'] ?? false,
-                'is_btt' => $data['is_btt'] ?? false,
-                'is_hibah_uang' => $data['is_hibah_uang'] ?? false,
-                'is_hibah_brg' => $data['is_hibah_brg'] ?? false,
-                'is_sosial_uang' => $data['is_sosial_uang'] ?? false,
-                'is_sosial_brg' => $data['is_sosial_brg'] ?? false,
-                'is_subsidi' => $data['is_subsidi'] ?? false,
-                'is_bagi_hasil' => $data['is_bagi_hasil'] ?? false,
-                'is_bunga' => $data['is_bunga'] ?? false,
-                'is_modal_tanah' => $data['is_modal_tanah'] ?? false,
-                'is_bankeu_umum' => $data['is_bankeu_umum'] ?? false,
-                'is_bankeu_khusus' => $data['is_bankeu_khusus'] ?? false,
-            ];
-
-            $this->repository->update($akun, $akunData);
-
-            DB::commit();
-
-            Log::info('Akun updated successfully', ['id' => $akun->id, 'kode' => $akun->kode_akun]);
-
-            return $akun->fresh();
-        } catch (Exception $e) {
-            DB::rollBack();
-            Log::error('Failed to update akun', ['id' => $id, 'error' => $e->getMessage()]);
-            throw $e;
-        }
-    }
-
-    /**
-     * Delete akun (soft delete)
-     */
-    public function delete(int $id): bool
-    {
-        DB::beginTransaction();
-        try {
-            $akun = $this->repository->findByIdOrFail($id);
-
-            // Check if akun can be deleted
-            if (!$akun->canDelete()) {
-                throw new Exception('Akun ini tidak dapat dihapus karena terkunci atau tidak aktif');
+            $data['level'] = $induk->level + 1;
+            $data['jenis_akun'] = $induk->jenis_akun;
+        } else {
+            if (str_contains($kode, '.')) {
+                throw new AturanBisnisException('Akun tanpa induk hanya untuk level 1 (kode satu segmen, mis. 5). Pilih akun induk.');
             }
-
-            $result = $this->repository->softDelete($akun);
-
-            DB::commit();
-
-            Log::info('Akun deleted successfully', ['id' => $akun->id, 'kode' => $akun->kode_akun]);
-
-            return $result;
-        } catch (Exception $e) {
-            DB::rollBack();
-            Log::error('Failed to delete akun', ['id' => $id, 'error' => $e->getMessage()]);
-            throw $e;
-        }
-    }
-
-    /**
-     * Bulk delete akun
-     */
-    public function bulkDelete(array $ids): int
-    {
-        DB::beginTransaction();
-        try {
-            $count = $this->repository->bulkSoftDelete($ids);
-
-            DB::commit();
-
-            Log::info('Bulk delete akun successfully', ['count' => $count]);
-
-            return $count;
-        } catch (Exception $e) {
-            DB::rollBack();
-            Log::error('Failed to bulk delete akun', ['error' => $e->getMessage()]);
-            throw $e;
-        }
-    }
-
-    /**
-     * Restore deleted akun
-     */
-    public function restore(int $id): bool
-    {
-        DB::beginTransaction();
-        try {
-            $akun = $this->repository->findById($id);
-
-            if (!$akun) {
-                throw new Exception('Data akun tidak ditemukan');
-            }
-
-            $result = $this->repository->restore($akun);
-
-            DB::commit();
-
-            Log::info('Akun restored successfully', ['id' => $akun->id, 'kode' => $akun->kode_akun]);
-
-            return $result;
-        } catch (Exception $e) {
-            DB::rollBack();
-            Log::error('Failed to restore akun', ['id' => $id, 'error' => $e->getMessage()]);
-            throw $e;
-        }
-    }
-
-    /**
-     * Get akun detail
-     */
-    public function getDetail(int $id): array
-    {
-        $akun = $this->repository->findByIdOrFail($id);
-
-        return [
-            'id' => $akun->id,
-            'id_akun' => $akun->id_akun,
-            'kode_akun' => $akun->kode_akun,
-            'nama_akun' => $akun->nama_akun,
-            'ket_akun' => $akun->ket_akun,
-            'tahun_anggaran' => $akun->tahun_anggaran,
-            'level' => $akun->level,
-            'active' => $akun->active,
-            'is_locked' => $akun->is_locked,
-            // Tipe utama
-            'is_pendapatan' => $akun->is_pendapatan,
-            'is_bl' => $akun->is_bl,
-            'is_pembiayaan' => $akun->is_pembiayaan,
-            // Kategori khusus
-            'kategori_khusus' => $akun->getKategoriKhusus(),
-            // Timestamps
-            'created_at' => $akun->created_at ? $akun->created_at->format('d/m/Y H:i:s') : null,
-            'updated_at' => $akun->updated_at ? $akun->updated_at->format('d/m/Y H:i:s') : null,
-        ];
-    }
-
-    /**
-     * Get statistics
-     */
-    public function getStatistics(?int $tahunAnggaran = null): array
-    {
-        $tahunAnggaran = $tahunAnggaran ?? date('Y');
-        return $this->repository->getStatistics($tahunAnggaran);
-    }
-
-    /**
-     * Get akun for edit form
-     */
-    public function getForEdit(int $id): Akun
-    {
-        $akun = $this->repository->findByIdOrFail($id);
-
-        if (!$akun->canEdit()) {
-            throw new Exception('Akun ini tidak dapat diedit karena terkunci atau tidak aktif');
+            $data['level'] = 1;
+            $data['jenis_akun'] = self::JENIS[$kode] ?? null;
         }
 
-        return $akun;
+        if ($model->exists && $model->level !== $data['level'] && $model->anak()->exists()) {
+            throw new AturanBisnisException('Level akun yang sudah memiliki anak tidak dapat diubah.');
+        }
+
+        $dipakai = Akun::query()->where('tahun_anggaran', $data['tahun_anggaran'])->where('kode_akun', $kode)
+            ->when($model->exists, fn ($q) => $q->whereKeyNot($model->getKey()))->exists();
+        if ($dipakai) {
+            throw new AturanBisnisException("Kode akun \"$kode\" sudah ada pada TA {$data['tahun_anggaran']}.");
+        }
+
+        return $data;
     }
 }

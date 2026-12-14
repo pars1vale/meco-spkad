@@ -11,6 +11,22 @@ use Illuminate\Database\Eloquent\Model;
  */
 class Jabatan extends Model
 {
+    /**
+     * Jabatan yang dirujuk kode program (penandatangan dokumen, unit_pejabat). Kode tidak dapat diubah/dihapus.
+     * PPK dan PPK-SKPD dijabat satu orang -> satu jabatan PPK_SKPD (keputusan 14-12-2026).
+     */
+    public const SISTEM = [
+        'PA' => 'Pengguna Anggaran',
+        'KPA' => 'Kuasa Pengguna Anggaran',
+        'PPK_SKPD' => 'Pejabat Penatausahaan Keuangan SKPD',
+        'PPTK' => 'Pejabat Pelaksana Teknis Kegiatan',
+        'BP_PENGELUARAN' => 'Bendahara Pengeluaran',
+        'BP_PENERIMAAN' => 'Bendahara Penerimaan',
+        'PPKD' => 'Pejabat Pengelola Keuangan Daerah',
+        'BUD' => 'Bendahara Umum Daerah',
+        'KUASA_BUD' => 'Kuasa Bendahara Umum Daerah',
+    ];
+
     protected $table = 'jabatan';
 
     protected $fillable = [

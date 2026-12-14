@@ -105,8 +105,8 @@ Transisi status semua dokumen melewati **satu** service (`DokumenWorkflowService
    ├─ Satuan
    ├─ Wilayah
    ├─ Label Prioritas
-   ├─ Mapping Sub Kegiatan – SPM
-   ├─ Mapping Sub Kegiatan – Kemiskinan
+   ├─ Label SPM · Mapping Sub Kegiatan – SPM
+   ├─ Label Kemiskinan Ekstrem · Mapping Sub Kegiatan – Kemiskinan
    └─ Pangkat Golongan · Jabatan
 10. Standar Harga
    ├─ Kelompok Standar Harga
@@ -429,7 +429,11 @@ Baris tanpa centang (`pihak-ketiga.delete`, `kontrak.delete`, `pegawai.delete`, 
 | 4 ✅ | Seeder: role & permission (§6), jabatan (9 kode), 6 tahap standar (RKPD, Renja, Murni, Pergeseran, Perubahan, Penatausahaan; dapat diubah lewat menu), periode & penerbitan SPD, pangkat golongan, satuan, kelompok standar harga. Format penomoran **tidak** di-seed: diatur per tahun lewat menu F17 |
 | 5 ✅ | ETL data lama → tabel baru: `php artisan etl:legacy` (hanya TA 2026; jadwal "APBD Murni 2026 (impor SIPD)" dikunci; kepala SKPD → PA; `rka_kelompok` 2 tingkat). Membaca koneksi `legacy` (`db_spkad_lama`) |
 | 6 ✅ | Fondasi: `DokumenWorkflowService` (aturan di `config/dokumen_workflow.php`), `PenomoranService` (baris template F17 + counter per unit/bulan), Gate `akses-unit` + scope `aksesUnit()`, sidebar dari `config/menu.php` (tampil bila punya permission **dan** route sudah ada). Diuji di `tests/Feature/Fondasi` |
-| 7 | Refactor Referensi, Standar Harga, Pengaturan, Penjadwalan ke tabel baru |
+| 7 | Refactor ke tabel baru, dipecah: |
+| 7a ✅ | **Referensi** (16 halaman) memakai pola data master bersama: `MasterDataController` + `MasterDataService` + view `master-data/index` + `public/assets/js/shared/master-data.js`, route `Route::masterData()`. Nomenklatur dengan masa berlaku (default: berlaku di TA aktif), akun 6 level per TA, label & mapping SPM/kemiskinan, jabatan sistem terkunci. Diuji di `tests/Feature/Referensi` + uji browser headless |
+| 7b | Standar Harga (kelompok, SSH/HSPK/ASB/SBU + rekening belanja) |
+| 7c | Penjadwalan (tahap & sub tahap, periode RPJMD, jadwal, dokumen penetapan) |
+| 7d | Pengaturan (perangkat daerah, pegawai, pejabat, penomoran F17, manajemen user, role & permission) |
 | 8 | Penganggaran: Renja → RKA → RAK → Pendapatan/Pembiayaan → Verifikasi → Penetapan |
 | 9 | DPA |
 | 10 | SPD (F16–F21) |

@@ -206,6 +206,29 @@ class LegacyImportService
 
         $this->kodeSubKegLama = $kodeLama['sub_kegiatan'];
         $this->kodeBidangLama = $kodeLama['bidang_urusan'];
+
+        self::selaraskanMasaBerlaku();
+    }
+
+    /**
+     * Masa berlaku induk harus mencakup semua anaknya (aturan NomenklaturService). Urusan hanya ada di impor
+     * terbaru sehingga tersimpulkan mulai TA berjalan, padahal bidangnya sudah ada sejak tahun sebelumnya.
+     * Diperlebar dari bawah ke atas: berlaku_dari = MIN anak; berlaku_sampai = NULL bila ada anak yang masih berlaku.
+     */
+    public static function selaraskanMasaBerlaku(): void
+    {
+        foreach ([['kegiatan', 'sub_kegiatan', 'id_kegiatan'], ['program', 'kegiatan', 'id_program'],
+            ['bidang_urusan', 'program', 'id_bidang_urusan'], ['urusan', 'bidang_urusan', 'id_urusan']] as [$induk, $anak, $fk]) {
+            DB::statement("
+                UPDATE $induk i
+                JOIN (SELECT $fk AS id, MIN(berlaku_dari) AS dari,
+                             MAX(berlaku_sampai IS NULL) AS terbuka, MAX(berlaku_sampai) AS sampai
+                      FROM $anak GROUP BY $fk) a ON a.id = i.id
+                SET i.berlaku_dari = LEAST(i.berlaku_dari, a.dari),
+                    i.berlaku_sampai = CASE WHEN i.berlaku_sampai IS NULL OR a.terbuka = 1 THEN NULL
+                                            ELSE GREATEST(i.berlaku_sampai, a.sampai) END
+            ");
+        }
     }
 
     // ------------------------------------------------------------------ akun

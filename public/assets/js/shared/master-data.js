@@ -1,0 +1,297 @@
+/**
+ * Halaman data master generik (resources/views/master-data/index.blade.php).
+ * Konfigurasi dari window.MasterData: judul, kolom, form, izin, url, csrf.
+ * Semua simpan/hapus lewat AJAX JSON; galat validasi 422 ditampilkan di bawah field.
+ */
+(function () {
+  'use strict';
+
+  const cfg = window.MasterData;
+  const $tabel = $('#md_tabel');
+  const $form = $('#md_form');
+  const modalEl = document.getElementById('md_modal');
+  const modal = modalEl ? bootstrap.Modal.getOrCreateInstance(modalEl) : null;
+  let idUbah = null;
+  let dt;
+
+  toastr.options = { closeButton: true, progressBar: true, positionClass: 'toastr-top-right', timeOut: 5000 };
+
+  const esc = (v) => (v === null || v === undefined ? '' : String(v))
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+  const format = {
+    aktif: (v) => (Number(v) ? '<span class="badge badge-light-success">Aktif</span>' : '<span class="badge badge-light-danger">Nonaktif</span>'),
+    ya: (v) => (Number(v) ? '<span class="badge badge-light-primary">Ya</span>' : ''),
+    uang: (v) => (v === null || v === '' ? '' : Number(v).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 })),
+    angka: (v) => (v === null || v === '' ? '' : Number(v).toLocaleString('id-ID')),
+    kode: (v) => `<span class="fw-bold text-gray-800">${esc(v)}</span>`,
+  };
+
+  async function kirim(url, method, body) {
+    const res = await fetch(url, {
+      method,
+      headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': cfg.csrf, 'X-Requested-With': 'XMLHttpRequest' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(json.message || `Terjadi kesalahan (${res.status}).`);
+      err.status = res.status;
+      err.errors = json.errors || {};
+      throw err;
+    }
+    return json;
+  }
+
+  // ------------------------------------------------------------ select2
+  function initSelect($ctx) {
+    $ctx.find('select[data-md-select]').each(function () {
+      const $s = $(this);
+      const diModal = $s.closest('#md_modal').length > 0;
+      const opsi = {
+        placeholder: $s.data('placeholder'),
+        allowClear: true,
+        width: '100%',
+        dropdownParent: diModal ? $('#md_modal') : $(document.body),
+      };
+      const sumber = $s.data('sumber');
+      if (sumber) {
+        const param = $s.data('param') || {};
+        opsi.minimumInputLength = 0;
+        opsi.ajax = {
+          url: sumber,
+          delay: 300,
+          data: (p) => {
+            const filter = {};
+            Object.entries(param).forEach(([kunci, field]) => {
+              const nilai = (diModal ? $form : $('#md_filter')).find(`[name="${diModal ? field : `filter[${field}]`}"]`).val();
+              if (nilai) filter[kunci] = nilai;
+            });
+            return { q: p.term || '', filter };
+          },
+          processResults: (data) => data,
+        };
+      }
+      $s.select2(opsi);
+    });
+  }
+
+  // ------------------------------------------------------------ tabel
+  function initTabel() {
+    const kolom = [];
+    if (cfg.izin.delete) {
+      kolom.push({
+        data: 'id', orderable: false, className: 'text-center',
+        render: (id) => `<div class="form-check form-check-sm form-check-custom form-check-solid"><input class="form-check-input md-pilih" type="checkbox" value="${esc(id)}" /></div>`,
+      });
+    }
+    cfg.kolom.forEach((k) => {
+      kolom.push({
+        data: k.data,
+        orderable: !!k.urut,
+        render: (v) => (k.format && format[k.format] ? format[k.format](v) : esc(v)),
+        className: ['uang', 'angka'].includes(k.format) ? 'text-end' : '',
+      });
+    });
+    if (cfg.izin.edit || cfg.izin.delete) {
+      kolom.push({
+        data: 'id', orderable: false, className: 'text-end text-nowrap',
+        render: (id, t, row) => (cfg.izin.edit ? `<button type="button" class="btn btn-icon btn-bg-light btn-active-color-primary btn-sm me-1 md-ubah" data-id="${esc(id)}" title="Ubah"><i class="ki-outline ki-pencil fs-2"></i></button>` : '')
+          + (cfg.izin.delete ? `<button type="button" class="btn btn-icon btn-bg-light btn-active-color-danger btn-sm md-hapus" data-id="${esc(id)}" data-label="${esc(row._label)}" title="Hapus"><i class="ki-outline ki-trash fs-2"></i></button>` : ''),
+      });
+    }
+
+    const urutAwal = kolom.findIndex((c, i) => i > 0 && c.orderable !== false);
+
+    dt = $tabel.DataTable({
+      processing: true,
+      serverSide: true,
+      searchDelay: 400,
+      order: urutAwal >= 0 ? [[urutAwal, 'asc']] : [],
+      ajax: {
+        url: cfg.url.data,
+        data: (d) => {
+          d.filter = {};
+          $('#md_filter').serializeArray().forEach(({ name, value }) => {
+            const m = name.match(/^filter\[(.+)\]$/);
+            if (m) d.filter[m[1]] = value;
+          });
+        },
+        error: (xhr) => toastr.error(xhr.responseJSON?.message || 'Gagal memuat data.', 'GAGAL'),
+      },
+      columns: kolom,
+      dom: "<'row'<'col-sm-12'tr>><'row mt-4'<'col-sm-12 col-md-5 d-flex align-items-center'li><'col-sm-12 col-md-7 d-flex align-items-center justify-content-end'p>>",
+      language: {
+        processing: '<span class="spinner-border spinner-border-sm align-middle me-2"></span> Memuat...',
+        lengthMenu: '_MENU_',
+        info: '_START_–_END_ dari _TOTAL_ data',
+        infoEmpty: 'Tidak ada data',
+        infoFiltered: '(disaring dari _MAX_)',
+        zeroRecords: 'Data tidak ditemukan',
+        emptyTable: 'Belum ada data',
+        paginate: { previous: '<i class="ki-outline ki-arrow-left fs-4"></i>', next: '<i class="ki-outline ki-arrow-right fs-4"></i>' },
+      },
+    });
+
+    dt.on('draw', () => { $('#md_pilih_semua').prop('checked', false); perbaruiToolbar(); });
+    $('#md_cari').on('keyup', function () { dt.search(this.value).draw(); });
+    $('#md_filter').on('change', 'input, select', () => dt.ajax.reload());
+  }
+
+  function terpilih() {
+    return $tabel.find('.md-pilih:checked').map((i, el) => el.value).get();
+  }
+
+  function perbaruiToolbar() {
+    const n = terpilih().length;
+    $('#md_jumlah_pilih').text(n);
+    $('#md_toolbar_dasar').toggleClass('d-none', n > 0);
+    $('#md_toolbar_pilih').toggleClass('d-none', n === 0);
+  }
+
+  // ------------------------------------------------------------ form
+  function bersihkanGalat() {
+    $form.find('.is-invalid').removeClass('is-invalid');
+    $form.find('[data-galat]').text('').hide();
+  }
+
+  function tampilkanGalat(errors) {
+    Object.entries(errors).forEach(([nama, pesan]) => {
+      const kunci = nama.split('.')[0];
+      $form.find(`[name="${kunci}"]`).not('[type=hidden]').addClass('is-invalid');
+      $form.find(`[data-galat="${kunci}"]`).text(pesan[0]).show();
+    });
+  }
+
+  function isiField(f, nilai, teks) {
+    const $el = $form.find(`[name="${f.nama}"]`).not('[type=hidden]');
+    if (f.tipe === 'switch') {
+      $el.prop('checked', Number(nilai) === 1 || nilai === true);
+    } else if (f.tipe === 'select-ajax') {
+      $el.empty().append('<option value=""></option>');
+      if (nilai !== null && nilai !== '' && nilai !== undefined) $el.append(new Option(teks || nilai, nilai, true, true));
+      $el.trigger('change');
+    } else if (f.tipe === 'select') {
+      $el.val(nilai === null || nilai === undefined ? '' : String(nilai)).trigger('change');
+    } else {
+      $el.val(nilai === null || nilai === undefined ? '' : nilai);
+    }
+    $el.prop('disabled', idUbah !== null && f.kunci_saat_ubah);
+  }
+
+  function bukaModal(judul, data = {}, teks = {}) {
+    bersihkanGalat();
+    $('#md_modal_judul').text(judul);
+    cfg.form.forEach((f) => {
+      const $el = $form.find(`[name="${f.nama}"]`).not('[type=hidden]');
+      const nilai = f.nama in data ? data[f.nama] : $el.data('bawaan');
+      isiField(f, nilai, teks[f.nama]);
+    });
+    modal.show();
+  }
+
+  function dataForm() {
+    const data = {};
+    cfg.form.forEach((f) => {
+      const $el = $form.find(`[name="${f.nama}"]`).not('[type=hidden]');
+      if ($el.prop('disabled')) return;
+      if (f.tipe === 'switch') data[f.nama] = $el.is(':checked') ? 1 : 0;
+      else {
+        const v = $el.val();
+        data[f.nama] = v === '' ? null : v;
+      }
+    });
+    return data;
+  }
+
+  function initForm() {
+    if (!modal) return;
+    initSelect($form);
+
+    $('#md_tambah').on('click', () => { idUbah = null; bukaModal(`Tambah ${cfg.judul}`); });
+
+    $tabel.on('click', '.md-ubah', async function () {
+      try {
+        const res = await kirim(`${cfg.url.dasar}/${this.dataset.id}`, 'GET');
+        idUbah = this.dataset.id;
+        bukaModal(`Ubah ${cfg.judul}`, res.data, res.teks);
+      } catch (e) {
+        toastr.error(e.message, 'GAGAL');
+      }
+    });
+
+    $form.on('submit', async (e) => {
+      e.preventDefault();
+      bersihkanGalat();
+      const tombol = document.getElementById('md_simpan');
+      tombol.setAttribute('data-kt-indicator', 'on');
+      tombol.disabled = true;
+      try {
+        const res = idUbah === null
+          ? await kirim(cfg.url.dasar, 'POST', dataForm())
+          : await kirim(`${cfg.url.dasar}/${idUbah}`, 'PUT', dataForm());
+        modal.hide();
+        toastr.success(res.message, 'BERHASIL');
+        dt.ajax.reload(null, false);
+      } catch (err) {
+        if (err.status === 422 && Object.keys(err.errors).length) tampilkanGalat(err.errors);
+        toastr.error(err.message, 'GAGAL');
+      } finally {
+        tombol.removeAttribute('data-kt-indicator');
+        tombol.disabled = false;
+      }
+    });
+  }
+
+  // ------------------------------------------------------------ hapus
+  function konfirmasi(html) {
+    return Swal.fire({
+      title: 'Hapus data?', html, icon: 'warning', showCancelButton: true,
+      confirmButtonText: 'Ya, hapus', cancelButtonText: 'Batal', buttonsStyling: false,
+      customClass: { confirmButton: 'btn btn-danger', cancelButton: 'btn btn-secondary' },
+    }).then((r) => r.isConfirmed);
+  }
+
+  function initHapus() {
+    if (!cfg.izin.delete) return;
+
+    $tabel.on('change', '.md-pilih', perbaruiToolbar);
+    $('#md_pilih_semua').on('change', function () {
+      $tabel.find('.md-pilih').prop('checked', this.checked);
+      perbaruiToolbar();
+    });
+
+    $tabel.on('click', '.md-hapus', async function () {
+      if (!(await konfirmasi(`<strong>${esc(this.dataset.label)}</strong> akan dihapus.`))) return;
+      try {
+        const res = await kirim(`${cfg.url.dasar}/${this.dataset.id}`, 'DELETE');
+        toastr.success(res.message, 'BERHASIL');
+        dt.ajax.reload(null, false);
+      } catch (e) {
+        toastr.error(e.message, 'GAGAL');
+      }
+    });
+
+    $('#md_hapus_banyak').on('click', async () => {
+      const ids = terpilih();
+      if (!ids.length || !(await konfirmasi(`<strong>${ids.length}</strong> data terpilih akan dihapus.`))) return;
+      try {
+        const res = await kirim(cfg.url.hapus_banyak, 'POST', { ids });
+        toastr.success(res.message, 'BERHASIL');
+        dt.ajax.reload(null, false);
+      } catch (e) {
+        toastr.error(e.message, 'GAGAL');
+      }
+    });
+  }
+
+  $(function () {
+    $('#md_filter [data-bawaan]').each(function () {
+      if (this.dataset.bawaan !== '') $(this).val(this.dataset.bawaan);
+    });
+    initSelect($('#md_filter'));
+    initTabel();
+    initForm();
+    initHapus();
+  });
+})();

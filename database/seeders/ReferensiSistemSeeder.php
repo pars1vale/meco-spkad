@@ -26,20 +26,7 @@ class ReferensiSistemSeeder extends Seeder
 
     private function jabatan(): void
     {
-        // PPK dan PPK-SKPD dijabat satu orang -> satu jabatan PPK_SKPD (keputusan 14-12-2026)
-        $data = [
-            'PA' => 'Pengguna Anggaran',
-            'KPA' => 'Kuasa Pengguna Anggaran',
-            'PPK_SKPD' => 'Pejabat Penatausahaan Keuangan SKPD',
-            'PPTK' => 'Pejabat Pelaksana Teknis Kegiatan',
-            'BP_PENGELUARAN' => 'Bendahara Pengeluaran',
-            'BP_PENERIMAAN' => 'Bendahara Penerimaan',
-            'PPKD' => 'Pejabat Pengelola Keuangan Daerah',
-            'BUD' => 'Bendahara Umum Daerah',
-            'KUASA_BUD' => 'Kuasa Bendahara Umum Daerah',
-        ];
-
-        foreach ($data as $kode => $nama) {
+        foreach (Jabatan::SISTEM as $kode => $nama) {
             Jabatan::firstOrCreate(['kode' => $kode], ['nama_jabatan' => $nama]);
         }
     }

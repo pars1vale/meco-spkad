@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Support\MenuSidebar;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
@@ -30,6 +31,8 @@ class AppServiceProvider extends ServiceProvider
         // Cakupan data per unit: @can('akses-unit', $spp->id_unit) / Gate::authorize('akses-unit', $idUnit)
         Gate::define('akses-unit', fn (User $user, ?int $idUnit) => $user->bolehAksesUnit($idUnit));
 
+        $this->daftarkanRouteMasterData();
+
         // Sidebar berbasis permission (config/menu.php)
         View::composer('layouts.sidebar', fn ($view) => $view->with('menuSidebar', app(MenuSidebar::class)->untuk(auth()->user())));
 
@@ -46,5 +49,27 @@ class AppServiceProvider extends ServiceProvider
             'sp2d' => \App\Models\Penatausahaan\Sp2d::class,
             'spj' => \App\Models\Penatausahaan\Spj::class,
         ]);
+    }
+
+    /**
+     * Route::masterData('urusan', UrusanController::class, 'referensi.urusan', 'referensi')
+     * → index, data, opsi, show, store, update, destroy, hapus-banyak dengan permission <izin>.view/create/edit/delete.
+     */
+    private function daftarkanRouteMasterData(): void
+    {
+        Route::macro('masterData', function (string $uri, string $controller, string $nama, string $izin) {
+            Route::prefix($uri)->name($nama.'.')->controller($controller)->group(function () use ($izin) {
+                Route::middleware("permission:$izin.view")->group(function () {
+                    Route::get('/', 'index')->name('index');
+                    Route::get('data', 'data')->name('data');
+                    Route::get('opsi', 'opsi')->name('opsi');
+                    Route::get('{id}', 'show')->whereNumber('id')->name('show');
+                });
+                Route::post('/', 'store')->middleware("permission:$izin.create")->name('store');
+                Route::put('{id}', 'update')->whereNumber('id')->middleware("permission:$izin.edit")->name('update');
+                Route::delete('{id}', 'destroy')->whereNumber('id')->middleware("permission:$izin.delete")->name('destroy');
+                Route::post('hapus-banyak', 'bulkDestroy')->middleware("permission:$izin.delete")->name('bulk-destroy');
+            });
+        });
     }
 }

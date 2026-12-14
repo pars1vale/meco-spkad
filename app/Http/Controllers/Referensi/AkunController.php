@@ -2,218 +2,60 @@
 
 namespace App\Http\Controllers\Referensi;
 
-use App\Http\Controllers\Controller;
-use App\Http\Requests\Referensi\StoreAkunRequest;
-use App\Http\Requests\Referensi\UpdateAkunRequest;
+use App\Http\Controllers\MasterData\MasterDataController;
+use App\Http\Requests\Referensi\AkunRequest;
+use App\Services\MasterData\MasterDataService;
 use App\Services\Referensi\AkunService;
-use Illuminate\Http\Request;
-use Illuminate\Http\JsonResponse;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
-use Exception;
+use Illuminate\Database\Eloquent\Model;
 
-class AkunController extends Controller
+class AkunController extends MasterDataController
 {
-    protected AkunService $akunService;
+    protected string $route = 'referensi.akun';
 
-    public function __construct(AkunService $akunService)
+    protected string $izin = 'referensi';
+
+    protected function service(): MasterDataService
     {
-        $this->akunService = $akunService;
+        return app(AkunService::class);
     }
 
-    /**
-     * Display listing page
-     */
-    public function index(): View
+    protected function request(): string
     {
-        return view('referensi.akun.index');
+        return AkunRequest::class;
     }
 
-    /**
-     * Get data for DataTables
-     */
-    public function getData(Request $request): JsonResponse
+    protected function tampilan(): array
     {
-        try {
-            $data = $this->akunService->getDatatablesData($request->all());
-            return response()->json($data);
-        } catch (Exception $e) {
-            return response()->json([
-                'error' => 'Gagal memuat data: ' . $e->getMessage()
-            ], 500);
-        }
+        $flag = collect(AkunService::FLAG)->map(fn ($label, $nama) => ['nama' => $nama, 'label' => $label, 'tipe' => 'switch', 'lebar' => 4])->values()->all();
+
+        return [
+            'judul' => 'Akun / Rekening',
+            'breadcrumb' => ['Referensi', 'Akun'],
+            'ukuran_modal' => 'mw-900px',
+            'kolom' => [
+                ['data' => 'kode_akun', 'judul' => 'Kode', 'urut' => 'akun.kode_akun', 'format' => 'kode', 'lebar' => '150px'],
+                ['data' => 'nama_akun', 'judul' => 'Nama Akun', 'urut' => 'akun.nama_akun', 'lebar' => '300px'],
+                ['data' => 'level', 'judul' => 'Level', 'urut' => 'akun.level'],
+                ['data' => 'jenis_akun', 'judul' => 'Jenis', 'urut' => 'akun.jenis_akun'],
+                ['data' => 'active', 'judul' => 'Status', 'format' => 'aktif'],
+            ],
+            'form' => array_merge([
+                ['nama' => 'id_induk', 'label' => 'Akun induk', 'tipe' => 'select-ajax', 'sumber' => 'referensi.akun.opsi',
+                    'bantuan' => 'Kosongkan hanya untuk akun level 1. Level dan jenis akun mengikuti induk.'],
+                ['nama' => 'kode_akun', 'label' => 'Kode akun', 'tipe' => 'text', 'wajib' => true, 'lebar' => 6, 'maks' => 50],
+                ['nama' => 'active', 'label' => 'Aktif', 'tipe' => 'switch', 'bawaan' => true, 'lebar' => 6],
+                ['nama' => 'nama_akun', 'label' => 'Nama akun', 'tipe' => 'textarea', 'wajib' => true],
+            ], $flag),
+            'filter' => [
+                ['nama' => 'jenis_akun', 'label' => 'Semua jenis', 'tipe' => 'select', 'opsi' => ['pendapatan' => 'Pendapatan', 'belanja' => 'Belanja', 'pembiayaan' => 'Pembiayaan', 'lainnya' => 'Di luar LRA']],
+                ['nama' => 'level', 'label' => 'Semua level', 'tipe' => 'select', 'opsi' => array_combine(range(1, 6), array_map(fn ($l) => "Level $l", range(1, 6)))],
+                ['nama' => 'active', 'label' => 'Semua status', 'tipe' => 'select', 'opsi' => ['1' => 'Aktif', '0' => 'Nonaktif']],
+            ],
+        ];
     }
 
-    /**
-     * Store new akun
-     */
-    public function store(StoreAkunRequest $request): JsonResponse
+    protected function teksPilihan(Model $model): array
     {
-        try {
-            $akun = $this->akunService->create($request->validated());
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Data akun berhasil ditambahkan',
-                'data' => $akun
-            ]);
-        } catch (Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Gagal menambahkan data akun: ' . $e->getMessage()
-            ], 500);
-        }
-    }
-
-    /**
-     * Show akun detail (encrypted ID)
-     */
-    public function show(string $id): View|RedirectResponse
-    {
-        try {
-            $decryptedId = decrypt($id);
-            $akun = $this->akunService->getForEdit($decryptedId);
-            $akun->load('standarHarga');
-
-            return view('referensi.akun.show', compact('akun'));
-        } catch (Exception $e) {
-            return redirect()
-                ->route('referensi.akun.index')
-                ->with('error', 'Data akun tidak ditemukan');
-        }
-    }
-
-    /**
-     * Get akun detail for modal (AJAX)
-     */
-    public function detail(int $id): JsonResponse
-    {
-        try {
-            $data = $this->akunService->getDetail($id);
-
-            return response()->json([
-                'success' => true,
-                'data' => $data
-            ]);
-        } catch (Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Data akun tidak ditemukan'
-            ], 404);
-        }
-    }
-
-    /**
-     * Show edit form
-     */
-    public function edit(int $id): View|RedirectResponse
-    {
-        try {
-            $akun = $this->akunService->getForEdit($id);
-            return view('referensi.akun.edit', compact('akun'));
-        } catch (Exception $e) {
-            return redirect()
-                ->route('referensi.akun.index')
-                ->with('error', $e->getMessage());
-        }
-    }
-
-    /**
-     * Update akun
-     */
-    public function update(UpdateAkunRequest $request, int $id): RedirectResponse
-    {
-        try {
-            $this->akunService->update($id, $request->validated());
-
-            return redirect()
-                ->route('referensi.akun.index')
-                ->with('success', 'Data akun berhasil diperbarui');
-        } catch (Exception $e) {
-            return redirect()
-                ->back()
-                ->withInput()
-                ->with('error', $e->getMessage());
-        }
-    }
-
-    /**
-     * Delete akun (soft delete)
-     */
-    public function destroy(int $id): RedirectResponse
-    {
-        try {
-            $this->akunService->delete($id);
-
-            return redirect()
-                ->route('referensi.akun.index')
-                ->with('success', 'Data akun berhasil dihapus');
-        } catch (Exception $e) {
-            return redirect()
-                ->route('referensi.akun.index')
-                ->with('error', $e->getMessage());
-        }
-    }
-
-    /**
-     * Bulk delete akun
-     */
-    public function bulkDelete(Request $request): RedirectResponse
-    {
-        $request->validate([
-            'ids' => 'required|array',
-            'ids.*' => 'exists:akun,id',
-        ]);
-
-        try {
-            $count = $this->akunService->bulkDelete($request->ids);
-
-            return redirect()
-                ->route('referensi.akun.index')
-                ->with('success', "Berhasil menghapus {$count} data akun");
-        } catch (Exception $e) {
-            return redirect()
-                ->route('referensi.akun.index')
-                ->with('error', 'Gagal menghapus data akun: ' . $e->getMessage());
-        }
-    }
-
-    /**
-     * Restore deleted akun
-     */
-    public function restore(int $id): RedirectResponse
-    {
-        try {
-            $this->akunService->restore($id);
-
-            return redirect()
-                ->route('referensi.akun.index')
-                ->with('success', 'Data akun berhasil dipulihkan');
-        } catch (Exception $e) {
-            return redirect()
-                ->route('referensi.akun.index')
-                ->with('error', $e->getMessage());
-        }
-    }
-
-    /**
-     * Get statistics
-     */
-    public function statistics(Request $request): JsonResponse
-    {
-        try {
-            $tahunAnggaran = $request->get('tahun_anggaran');
-            $stats = $this->akunService->getStatistics($tahunAnggaran);
-
-            return response()->json([
-                'success' => true,
-                'data' => $stats
-            ]);
-        } catch (Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Gagal memuat statistik: ' . $e->getMessage()
-            ], 500);
-        }
+        return $model->induk ? ['id_induk' => $this->service()->label($model->induk)] : [];
     }
 }
