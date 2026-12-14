@@ -11,21 +11,15 @@ return new class extends Migration
      */
     public function up(): void
     {
+        // ERD Terpadu v2: identitas (nama, NIP, pangkat) ada di pegawai_profil,
+        // hak akses = Spatie roles/permissions (bukan jabatan).
+        // FK id_pegawai_profil ditambahkan di migrasi kepegawaian (tabelnya belum ada di sini).
         Schema::create('users', function (Blueprint $table) {
             $table->id();
-            $table->string('name');
+            $table->unsignedBigInteger('id_pegawai_profil')->nullable()->index();
             $table->string('username')->unique();
-            $table->string('nip')->unique();
-            $table->string('user_id');
-            $table->string('join_date')->nullable();
-            $table->string('last_login')->nullable();
-            $table->string('phone_number')->nullable();
-            $table->string('status')->nullable();
-            $table->string('role_name')->nullable();
-            $table->string('avatar')->nullable();
-            $table->string('position')->nullable();
-            $table->string('department')->nullable();
             $table->string('password');
+            $table->boolean('active')->default(true);
             $table->rememberToken();
             $table->timestamps();
         });
