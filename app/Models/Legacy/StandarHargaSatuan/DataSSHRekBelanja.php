@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Models\StandarHargaSatuan;
+namespace App\Models\Legacy\StandarHargaSatuan;
 
 use App\Models\Referensi\Akun;
 use Illuminate\Database\Eloquent\Model;

@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\Pendapatan;
 
 use App\Http\Controllers\Controller;
-use App\Models\Pendapatan\Pendapatan;
-use App\Models\Pengaturan\Profil\PerangkatDaerah\DataUnit;
+use App\Models\Legacy\Pendapatan\Pendapatan;
+use App\Models\Legacy\Pengaturan\Profil\PerangkatDaerah\DataUnit;
 use App\Models\Referensi\Akun;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;

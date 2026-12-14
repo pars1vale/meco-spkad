@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Models\Rkpd;
+namespace App\Models\Legacy\Rkpd;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;

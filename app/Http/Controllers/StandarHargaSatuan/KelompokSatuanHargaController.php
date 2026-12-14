@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\StandarHargaSatuan;
 
 use App\Http\Controllers\Controller;
-use App\Models\StandarHargaSatuan\KelompokSatuanHarga;
+use App\Models\Legacy\StandarHargaSatuan\KelompokSatuanHarga;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 

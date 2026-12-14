@@ -1,8 +1,8 @@
 <?php
 
-namespace App\Models\Pendapatan;
+namespace App\Models\Legacy\Pendapatan;
 
-use App\Models\Pengaturan\Profil\PerangkatDaerah\DataUnit;
+use App\Models\Legacy\Pengaturan\Profil\PerangkatDaerah\DataUnit;
 use App\Models\Referensi\Akun;
 use Illuminate\Database\Eloquent\Model;
 

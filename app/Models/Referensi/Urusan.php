@@ -3,42 +3,36 @@
 namespace App\Models\Referensi;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * Urusan pemerintahan (level 1 nomenklatur).
+ *
+ * Dihasilkan dari skema migrasi 2026_12_14; relasi hasMany ditulis manual.
+ */
 class Urusan extends Model
 {
     protected $table = 'urusan';
-    protected $primaryKey = 'id';
-    public $timestamps = false;
-    public $incrementing = false;
 
     protected $fillable = [
-        'id',
         'kode_urusan',
         'nama_urusan',
-        'time_stamp'
+        'active',
+        'berlaku_dari',
+        'berlaku_sampai',
     ];
 
-    // Method untuk mendapatkan ID berikutnya
-    public static function getNextId()
+    protected function casts(): array
     {
-        $maxId = DB::table('urusan')->max('id') ?? 0;
-        return $maxId + 1;
+        return [
+            'active' => 'boolean',
+            'berlaku_dari' => 'integer',
+            'berlaku_sampai' => 'integer',
+        ];
     }
 
-    // Override create method untuk otomatis set ID
-    public static function create(array $attributes = [])
+    public function bidangUrusan(): HasMany
     {
-        if (!isset($attributes['id'])) {
-            $attributes['id'] = self::getNextId();
-        }
-
-        return static::query()->create($attributes);
-    }
-
-    // Relasi One-to-Many ke BidangUrusan
-    public function bidangUrusan()
-    {
-        return $this->hasMany(BidangUrusan::class, 'id_urusan', 'id');
+        return $this->hasMany(\App\Models\Referensi\BidangUrusan::class, 'id_urusan');
     }
 }

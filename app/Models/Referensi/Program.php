@@ -2,57 +2,44 @@
 
 namespace App\Models\Referensi;
 
-use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * Program (level 3).
+ *
+ * Dihasilkan dari skema migrasi 2026_12_14; relasi hasMany ditulis manual.
+ */
 class Program extends Model
 {
     protected $table = 'program';
-    protected $primaryKey = 'id';
-    public $timestamps = false;
-    public $incrementing = false; // Non-auto incrementing ID
 
     protected $fillable = [
-        'id',
-        'kode_program',
         'id_bidang_urusan',
+        'kode_program',
         'nama_program',
-        'user_id',
-        'time_stamp'
+        'active',
+        'berlaku_dari',
+        'berlaku_sampai',
     ];
 
-    public function user()
+    protected function casts(): array
     {
-        return $this->belongsTo(User::class, 'user_id');
+        return [
+            'active' => 'boolean',
+            'berlaku_dari' => 'integer',
+            'berlaku_sampai' => 'integer',
+        ];
     }
 
-    // Method untuk mendapatkan ID berikutnya
-    public static function getNextId()
+    public function bidangUrusan(): BelongsTo
     {
-        $maxId = DB::table('program')->max('id') ?? 0;
-        return $maxId + 1;
+        return $this->belongsTo(\App\Models\Referensi\BidangUrusan::class, 'id_bidang_urusan');
     }
 
-    // Override create method untuk otomatis set ID
-    public static function create(array $attributes = [])
+    public function kegiatan(): HasMany
     {
-        if (!isset($attributes['id'])) {
-            $attributes['id'] = self::getNextId();
-        }
-
-        return static::query()->create($attributes);
-    }
-
-    // Relasi Many-to-One ke BidangUrusan
-    public function bidangUrusan()
-    {
-        return $this->belongsTo(BidangUrusan::class, 'id_bidang_urusan', 'id');
-    }
-
-    // Relasi One-to-Many ke Kegiatan
-    public function kegiatan()
-    {
-        return $this->hasMany(Kegiatan::class, 'id_program', 'id');
+        return $this->hasMany(\App\Models\Referensi\Kegiatan::class, 'id_program');
     }
 }

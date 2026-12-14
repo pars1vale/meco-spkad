@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Models\StandarHargaSatuan;
+namespace App\Models\Legacy\StandarHargaSatuan;
 
 use Illuminate\Database\Eloquent\Model;
 

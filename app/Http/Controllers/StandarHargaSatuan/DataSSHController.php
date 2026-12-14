@@ -4,9 +4,9 @@ namespace App\Http\Controllers\StandarHargaSatuan;
 
 use App\Http\Controllers\Controller;
 use App\Models\Referensi\Akun;
-use App\Models\StandarHargaSatuan\DataSSH;
-use App\Models\StandarHargaSatuan\DataSSHRekBelanja;
-use App\Models\StandarHargaSatuan\KelompokSatuanHarga;
+use App\Models\Legacy\StandarHargaSatuan\DataSSH;
+use App\Models\Legacy\StandarHargaSatuan\DataSSHRekBelanja;
+use App\Models\Legacy\StandarHargaSatuan\KelompokSatuanHarga;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;

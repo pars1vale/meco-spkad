@@ -2,52 +2,45 @@
 
 namespace App\Models\Referensi;
 
-use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * Sub kegiatan (level 5); kunci bisnis stabil lintas versi jadwal.
+ *
+ * Dihasilkan dari skema migrasi 2026_12_14; relasi hasMany ditulis manual.
+ */
 class SubKegiatan extends Model
 {
     protected $table = 'sub_kegiatan';
-    protected $primaryKey = 'id';
-    public $timestamps = false;
-    public $incrementing = false; // Non-auto incrementing ID
 
     protected $fillable = [
-        'id',
-        'kode_sub_kegiatan',
         'id_kegiatan',
+        'kode_sub_kegiatan',
+        'kode_lengkap',
         'nama_sub_kegiatan',
-        'user_id',
-        'time_stamp'
+        'active',
+        'berlaku_dari',
+        'berlaku_sampai',
     ];
 
-    // Relasi Many-to-One ke User
-    public function user()
+    protected function casts(): array
     {
-        return $this->belongsTo(User::class, 'user_id');
+        return [
+            'active' => 'boolean',
+            'berlaku_dari' => 'integer',
+            'berlaku_sampai' => 'integer',
+        ];
     }
 
-    // Method untuk mendapatkan ID berikutnya
-    public static function getNextId()
+    public function kegiatan(): BelongsTo
     {
-        $maxId = DB::table('sub_kegiatan')->max('id') ?? 0;
-        return $maxId + 1;
+        return $this->belongsTo(\App\Models\Referensi\Kegiatan::class, 'id_kegiatan');
     }
 
-    // Override create method untuk otomatis set ID
-    public static function create(array $attributes = [])
+    public function subKegBl(): HasMany
     {
-        if (!isset($attributes['id'])) {
-            $attributes['id'] = self::getNextId();
-        }
-
-        return static::query()->create($attributes);
-    }
-
-    // Relasi Many-to-One ke Kegiatan
-    public function kegiatan()
-    {
-        return $this->belongsTo(Kegiatan::class, 'id_kegiatan', 'id');
+        return $this->hasMany(\App\Models\Penganggaran\SubKegBl::class, 'id_sub_kegiatan');
     }
 }

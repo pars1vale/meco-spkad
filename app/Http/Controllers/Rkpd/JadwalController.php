@@ -5,8 +5,8 @@ namespace App\Http\Controllers\Rkpd;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
-use App\Models\Rkpd\JadwalRkpd;
-use App\Models\Rkpd\SubTahapPenjadwalan;
+use App\Models\Legacy\Rkpd\JadwalRkpd;
+use App\Models\Legacy\Rkpd\SubTahapPenjadwalan;
 use Illuminate\Support\Str;
 
 class JadwalController extends Controller

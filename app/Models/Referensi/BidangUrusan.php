@@ -3,49 +3,43 @@
 namespace App\Models\Referensi;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * Bidang urusan (level 2).
+ *
+ * Dihasilkan dari skema migrasi 2026_12_14; relasi hasMany ditulis manual.
+ */
 class BidangUrusan extends Model
 {
     protected $table = 'bidang_urusan';
-    protected $primaryKey = 'id';
-    public $timestamps = false;
-    public $incrementing = false; // Non-auto incrementing ID
 
     protected $fillable = [
-        'id',
-        'kode_bidang_urusan',
         'id_urusan',
+        'kode_bidang_urusan',
         'nama_bidang_urusan',
-        'time_stamp'
+        'active',
+        'berlaku_dari',
+        'berlaku_sampai',
     ];
 
-    // Method untuk mendapatkan ID berikutnya
-    public static function getNextId()
+    protected function casts(): array
     {
-        $maxId = DB::table('bidang_urusan')->max('id') ?? 0;
-        return $maxId + 1;
+        return [
+            'active' => 'boolean',
+            'berlaku_dari' => 'integer',
+            'berlaku_sampai' => 'integer',
+        ];
     }
 
-    // Override create method untuk otomatis set ID
-    public static function create(array $attributes = [])
+    public function urusan(): BelongsTo
     {
-        if (!isset($attributes['id'])) {
-            $attributes['id'] = self::getNextId();
-        }
-
-        return static::query()->create($attributes);
+        return $this->belongsTo(\App\Models\Referensi\Urusan::class, 'id_urusan');
     }
 
-    // Relasi Many-to-One ke Urusan
-    public function urusan()
+    public function program(): HasMany
     {
-        return $this->belongsTo(Urusan::class, 'id_urusan', 'id');
-    }
-
-    // Relasi One-to-Many ke Program
-    public function program()
-    {
-        return $this->hasMany(Program::class, 'id_bidang_urusan', 'id');
+        return $this->hasMany(\App\Models\Referensi\Program::class, 'id_bidang_urusan');
     }
 }

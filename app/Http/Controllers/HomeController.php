@@ -2,12 +2,12 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Pengaturan\Profil\PerangkatDaerah\DataUnit;
+use App\Models\Legacy\Pengaturan\Profil\PerangkatDaerah\DataUnit;
 use App\Models\Referensi\Akun;
 use App\Models\Referensi\Kegiatan;
 use App\Models\Referensi\Program;
 use App\Models\Referensi\SubKegiatan;
-use App\Models\Rkpd\DataRka;
+use App\Models\Legacy\Rkpd\DataRka;
 
 class HomeController extends Controller
 {

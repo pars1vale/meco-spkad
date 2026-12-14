@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Models\Pengaturan\Profil\PerangkatDaerah;
+namespace App\Models\Legacy\Pengaturan\Profil\PerangkatDaerah;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;

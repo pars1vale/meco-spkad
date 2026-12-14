@@ -3,49 +3,43 @@
 namespace App\Models\Referensi;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * Kegiatan (level 4).
+ *
+ * Dihasilkan dari skema migrasi 2026_12_14; relasi hasMany ditulis manual.
+ */
 class Kegiatan extends Model
 {
     protected $table = 'kegiatan';
-    protected $primaryKey = 'id';
-    public $timestamps = false;
-    public $incrementing = false; // Non-auto incrementing ID
 
     protected $fillable = [
-        'id',
-        'kode_kegiatan',
         'id_program',
+        'kode_kegiatan',
         'nama_kegiatan',
-        'time_stamp'
+        'active',
+        'berlaku_dari',
+        'berlaku_sampai',
     ];
 
-    // Method untuk mendapatkan ID berikutnya
-    public static function getNextId()
+    protected function casts(): array
     {
-        $maxId = DB::table('kegiatan')->max('id') ?? 0;
-        return $maxId + 1;
+        return [
+            'active' => 'boolean',
+            'berlaku_dari' => 'integer',
+            'berlaku_sampai' => 'integer',
+        ];
     }
 
-    // Override create method untuk otomatis set ID
-    public static function create(array $attributes = [])
+    public function program(): BelongsTo
     {
-        if (!isset($attributes['id'])) {
-            $attributes['id'] = self::getNextId();
-        }
-
-        return static::query()->create($attributes);
+        return $this->belongsTo(\App\Models\Referensi\Program::class, 'id_program');
     }
 
-    // Relasi Many-to-One ke Program
-    public function program()
+    public function subKegiatan(): HasMany
     {
-        return $this->belongsTo(Program::class, 'id_program', 'id');
-    }
-
-    // Relasi One-to-Many ke SubKegiatan
-    public function subKegiatan()
-    {
-        return $this->hasMany(SubKegiatan::class, 'id_kegiatan', 'id');
+        return $this->hasMany(\App\Models\Referensi\SubKegiatan::class, 'id_kegiatan');
     }
 }

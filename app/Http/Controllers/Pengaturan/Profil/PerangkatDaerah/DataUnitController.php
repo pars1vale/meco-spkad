@@ -4,9 +4,9 @@ namespace App\Http\Controllers\Pengaturan\Profil\PerangkatDaerah;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
-use App\Models\Pengaturan\Profil\PerangkatDaerah\DataUnit;
+use App\Models\Legacy\Pengaturan\Profil\PerangkatDaerah\DataUnit;
 use App\Models\Referensi\BidangUrusan;
-use App\Models\Pangkat;
+use App\Models\Legacy\Pangkat;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\DB;
 

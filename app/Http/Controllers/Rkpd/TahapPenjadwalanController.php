@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Rkpd;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
-use App\Models\Rkpd\TahapPenjadwalan;
+use App\Models\Legacy\Rkpd\TahapPenjadwalan;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\DB;
 
