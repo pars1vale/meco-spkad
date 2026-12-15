@@ -116,25 +116,7 @@
             </div>
           </div>
 
-          {{-- riwayat --}}
-          <div class="card mb-6">
-            <div class="card-header min-h-50px"><h3 class="card-title fs-5 fw-bold">Riwayat Persetujuan</h3></div>
-            <div class="card-body pt-2">
-              @forelse ($m->approvalLogs as $log)
-                <div class="d-flex border-bottom border-dashed py-3">
-                  <div class="flex-grow-1">
-                    <div class="fw-bold text-gray-800">{{ ucfirst($log->langkah) }}
-                      <span class="text-muted fw-normal fs-7">{{ $log->status_dari ?? '-' }} → {{ $log->status_ke }}</span></div>
-                    <div class="text-muted fs-7">{{ $log->pegawai?->pegawaiProfil?->nama }}</div>
-                    @if ($log->catatan)<div class="fs-7 text-gray-700 mt-1">{{ $log->catatan }}</div>@endif
-                  </div>
-                  <div class="text-muted fs-7 text-nowrap">{{ \Illuminate\Support\Carbon::parse($log->waktu)->format('d-m-Y H:i') }}</div>
-                </div>
-              @empty
-                <div class="text-muted fs-6">Belum ada riwayat.</div>
-              @endforelse
-            </div>
-          </div>
+          <x-riwayat-persetujuan :logs="$m->approvalLogs" />
         </div>
       </div>
     </div>

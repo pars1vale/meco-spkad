@@ -5,6 +5,7 @@ use App\Http\Controllers\Penganggaran\RenjaController;
 use App\Http\Controllers\Penganggaran\RkaBelanjaController;
 use App\Http\Controllers\Penganggaran\RkaPembiayaanController;
 use App\Http\Controllers\Penganggaran\RkaPendapatanController;
+use App\Http\Controllers\Penganggaran\VerifikasiTapdController;
 use Illuminate\Support\Facades\Route;
 
 // Permission: renja.*, rka-belanja.*, rak.*, ... (docs/RENCANA_MENU_FITUR_ROLE.md §4.2)
@@ -57,4 +58,15 @@ Route::prefix('penganggaran')->name('penganggaran.')->group(function () {
         });
         Route::masterData($modul, $controller, $modul, $modul);
     }
+
+    // 8e Verifikasi TAPD: kotak masuk gabungan; permission per jenis dicek lagi oleh service & DokumenWorkflowService
+    Route::prefix('verifikasi')->name('verifikasi.')->controller(VerifikasiTapdController::class)
+        ->middleware('permission:renja.verifikasi|rka-belanja.verifikasi|rka-pendapatan.verifikasi|rka-pembiayaan.verifikasi')
+        ->group(function () {
+            $jenis = 'sub_keg_bl|rka_pendapatan|rka_pembiayaan';
+            Route::get('/', 'index')->name('index');
+            Route::get('data', 'data')->name('data');
+            Route::get('{jenis}/{id}', 'detail')->where(['jenis' => $jenis])->whereNumber('id')->name('detail');
+            Route::post('{jenis}/{id}/{aksi}', 'aksi')->where(['jenis' => $jenis, 'aksi' => 'verifikasi|validasi|tolak'])->whereNumber('id')->name('aksi');
+        });
 });

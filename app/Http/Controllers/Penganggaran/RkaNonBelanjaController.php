@@ -98,7 +98,8 @@ abstract class RkaNonBelanjaController extends MasterDataController
             'unit_teks' => $model->unit->nama_unit,
             'akun_teks' => $model->akun->kode_akun.' '.$model->akun->nama_akun,
             'sumber_dana_teks' => $model->sumberDana?->nama_dana ?? '-',
-            'status_teks' => RenjaService::STATUS[$model->status] ?? $model->status,
+            'status_teks' => (RenjaService::STATUS[$model->status] ?? $model->status).($model->status === 'ditolak'
+                ? ': '.$model->approvalLogs()->reorder()->where('langkah', 'tolak')->latest('id')->value('catatan') : ''),
         ]);
     }
 
