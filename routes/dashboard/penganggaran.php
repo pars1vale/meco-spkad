@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Penganggaran\PenetapanController;
 use App\Http\Controllers\Penganggaran\RakController;
 use App\Http\Controllers\Penganggaran\RenjaController;
 use App\Http\Controllers\Penganggaran\RkaBelanjaController;
@@ -69,4 +70,11 @@ Route::prefix('penganggaran')->name('penganggaran.')->group(function () {
             Route::get('{jenis}/{id}', 'detail')->where(['jenis' => $jenis])->whereNumber('id')->name('detail');
             Route::post('{jenis}/{id}/{aksi}', 'aksi')->where(['jenis' => $jenis, 'aksi' => 'verifikasi|validasi|tolak'])->whereNumber('id')->name('aksi');
         });
+
+    // 8f Penetapan Anggaran
+    Route::prefix('penetapan')->name('penetapan.')->controller(PenetapanController::class)->middleware('permission:penetapan.tetapkan')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('{id}/tetapkan', 'tetapkan')->whereNumber('id')->name('tetapkan');
+        Route::post('{id}/kunci', 'kunci')->whereNumber('id')->name('kunci');
+    });
 });

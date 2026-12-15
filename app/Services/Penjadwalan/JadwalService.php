@@ -121,6 +121,15 @@ class JadwalService extends MasterDataService
                 }
             }
 
+            // dokumen anggaran dikunci bersama jadwal lewat menu Penetapan Anggaran (PenetapanService::kunci)
+            if ($ke === 'dikunci') {
+                foreach (['sub_keg_bl', 'rka_pendapatan', 'rka_pembiayaan'] as $tabel) {
+                    if (DB::table($tabel)->where('id_jadwal', $jadwal->id)->whereNull('deleted_at')->where('status', '!=', 'dikunci')->exists()) {
+                        throw new AturanBisnisException('Jadwal ini memiliki dokumen anggaran yang belum dikunci. Kunci lewat menu Penganggaran → Penetapan Anggaran.');
+                    }
+                }
+            }
+
             $jadwal->forceFill(['status' => $ke])->save();
 
             return $jadwal;
