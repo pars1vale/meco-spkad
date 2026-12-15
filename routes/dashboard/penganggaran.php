@@ -3,6 +3,8 @@
 use App\Http\Controllers\Penganggaran\RakController;
 use App\Http\Controllers\Penganggaran\RenjaController;
 use App\Http\Controllers\Penganggaran\RkaBelanjaController;
+use App\Http\Controllers\Penganggaran\RkaPembiayaanController;
+use App\Http\Controllers\Penganggaran\RkaPendapatanController;
 use Illuminate\Support\Facades\Route;
 
 // Permission: renja.*, rka-belanja.*, rak.*, ... (docs/RENCANA_MENU_FITUR_ROLE.md §4.2)
@@ -45,4 +47,14 @@ Route::prefix('penganggaran')->name('penganggaran.')->group(function () {
         Route::put('{id}', 'simpan')->whereNumber('id')->middleware('permission:rak.edit')->name('simpan');
         Route::post('{id}/bagi-rata', 'bagiRata')->whereNumber('id')->middleware('permission:rak.edit')->name('bagi-rata');
     });
+
+    // 8d RKA Pendapatan & Pembiayaan (data master + ajukan)
+    foreach (['rka-pendapatan' => RkaPendapatanController::class, 'rka-pembiayaan' => RkaPembiayaanController::class] as $modul => $controller) {
+        Route::prefix($modul)->name("$modul.")->controller($controller)->group(function () use ($modul) {
+            Route::get('opsi-akun', 'opsiAkun')->middleware("permission:$modul.view")->name('opsi-akun');
+            Route::post('ajukan-semua', 'ajukanSemua')->middleware("permission:$modul.ajukan")->name('ajukan-semua');
+            Route::post('{id}/ajukan', 'ajukan')->whereNumber('id')->middleware("permission:$modul.ajukan")->name('ajukan');
+        });
+        Route::masterData($modul, $controller, $modul, $modul);
+    }
 });
