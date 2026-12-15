@@ -11,7 +11,7 @@ class PangkatGolonganController extends MasterDataController
 {
     protected string $route = 'referensi.pangkat-golongan';
 
-    protected string $izin = 'referensi';
+    protected string|array $izin = 'referensi';
 
     protected function service(): MasterDataService
     {

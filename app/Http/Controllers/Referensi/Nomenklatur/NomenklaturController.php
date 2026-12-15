@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 /** Halaman nomenklatur; subkelas hanya menyebut service, judul, dan route induk. */
 abstract class NomenklaturController extends MasterDataController
 {
-    protected string $izin = 'referensi';
+    protected string|array $izin = 'referensi';
 
     protected string $judul;
 

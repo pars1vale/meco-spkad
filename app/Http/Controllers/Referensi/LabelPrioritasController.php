@@ -13,7 +13,7 @@ class LabelPrioritasController extends MasterDataController
 {
     protected string $route = 'referensi.label-prioritas';
 
-    protected string $izin = 'referensi';
+    protected string|array $izin = 'referensi';
 
     protected function service(): MasterDataService
     {

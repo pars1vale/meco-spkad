@@ -94,10 +94,11 @@ Transisi status semua dokumen melewati **satu** service (`DokumenWorkflowService
    ├─ Laporan Anggaran
    └─ Laporan Penatausahaan
 8. Penjadwalan
-   ├─ Tahap & Sub Tahap
-   ├─ Periode RPJMD
    ├─ Jadwal
-   └─ Dokumen Penetapan
+   ├─ Perpanjangan per Unit
+   ├─ Dokumen Penetapan
+   ├─ Tahap · Sub Tahap
+   └─ Periode RPJMD
 9. Referensi
    ├─ Urusan · Bidang Urusan · Program · Kegiatan · Sub Kegiatan
    ├─ Akun / Rekening
@@ -432,7 +433,7 @@ Baris tanpa centang (`pihak-ketiga.delete`, `kontrak.delete`, `pegawai.delete`, 
 | 7 | Refactor ke tabel baru, dipecah: |
 | 7a ✅ | **Referensi** (16 halaman) memakai pola data master bersama: `MasterDataController` + `MasterDataService` + view `master-data/index` + `public/assets/js/shared/master-data.js`, route `Route::masterData()`. Nomenklatur dengan masa berlaku (default: berlaku di TA aktif), akun 6 level per TA, label & mapping SPM/kemiskinan, jabatan sistem terkunci. Diuji di `tests/Feature/Referensi` + uji browser headless |
 | 7b ✅ | **Standar Harga**: kelompok (lintas tahun) dan item SSH/HSPK/ASB/SBU per TA. Kode diawali kode kelompok, otomatis bila dikosongkan (`<kelompok>.<urut 5 digit>`). Rekening belanja (akun belanja level 6) dipilih langsung di form (multi-select). Diuji di `tests/Feature/StandarHarga` + browser |
-| 7c | Penjadwalan (tahap & sub tahap, periode RPJMD, jadwal, dokumen penetapan) |
+| 7c ✅ | **Penjadwalan**: tahap, sub tahap, periode RPJMD (5 tahun, tidak beririsan), jadwal (draft → aktif ↔ ditutup → dikunci; **satu jadwal aktif per TA**; izin input awal dari bawaan tahap; DPA aktif satu per TA hanya untuk jadwal dikunci), perpanjangan per unit (alasan wajib), dokumen penetapan (unggah PDF privat + unduh). `JadwalService::bolehInput()` = gerbang input untuk langkah 8. Kerangka master data: aksi baris, field tanggal/waktu/berkas, peta permission per aksi. Diuji di `tests/Feature/Penjadwalan` + browser |
 | 7d | Pengaturan (perangkat daerah, pegawai, pejabat, penomoran F17, manajemen user, role & permission) |
 | 8 | Penganggaran: Renja → RKA → RAK → Pendapatan/Pembiayaan → Verifikasi → Penetapan |
 | 9 | DPA |

@@ -71,10 +71,12 @@ return [
     ]],
 
     ['judul' => 'Penjadwalan', 'ikon' => 'ki-calendar', 'anak' => [
-        ['judul' => 'Tahap & Sub Tahap', 'route' => 'rkpd.tahap-penjadwalan.index', 'permission' => 'jadwal.view', 'aktif' => ['rkpd.tahap-penjadwalan.*', 'rkpd.sub-tahap.*']],
-        ['judul' => 'Periode RPJMD', 'route' => 'penjadwalan.periode-rpjmd.index', 'permission' => 'jadwal.view'],
-        ['judul' => 'Jadwal', 'route' => 'rkpd.jadwal-rkpd.index', 'permission' => 'jadwal.view'],
+        ['judul' => 'Jadwal', 'route' => 'penjadwalan.jadwal.index', 'permission' => 'jadwal.view'],
+        ['judul' => 'Perpanjangan per Unit', 'route' => 'penjadwalan.jadwal-unit.index', 'permission' => 'jadwal.view'],
         ['judul' => 'Dokumen Penetapan', 'route' => 'penjadwalan.dokumen-penetapan.index', 'permission' => 'dokumen-penetapan.view'],
+        ['judul' => 'Tahap', 'route' => 'penjadwalan.tahap.index', 'permission' => 'jadwal.view'],
+        ['judul' => 'Sub Tahap', 'route' => 'penjadwalan.sub-tahap.index', 'permission' => 'jadwal.view'],
+        ['judul' => 'Periode RPJMD', 'route' => 'penjadwalan.periode-rpjmd.index', 'permission' => 'jadwal.view'],
     ]],
 
     ['judul' => 'Referensi', 'ikon' => 'ki-pin', 'anak' => [

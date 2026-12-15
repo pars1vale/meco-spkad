@@ -25,8 +25,11 @@ abstract class MasterDataController extends Controller
     /** Awalan nama route, mis. 'referensi.urusan' */
     protected string $route;
 
-    /** Awalan permission, mis. 'referensi' */
-    protected string $izin;
+    /**
+     * Awalan permission, mis. 'referensi' (→ referensi.view/create/edit/delete), atau peta per aksi
+     * ['view' => ..., 'create' => ..., 'edit' => ..., 'delete' => ...] (harus sama dengan Route::masterData).
+     */
+    protected string|array $izin;
 
     abstract protected function service(): MasterDataService;
 
@@ -34,18 +37,50 @@ abstract class MasterDataController extends Controller
     abstract protected function request(): string;
 
     /**
-     * judul, breadcrumb[], kolom[] {data, judul, urut?: ekspresi SQL, format?: aktif|uang|angka, lebar?},
+     * judul, breadcrumb[], aksi? {nama: {label, ikon, warna?, konfirmasi?, alasan?: bool, tautan?: bool}},
+     * kolom[] {data, judul, urut?: ekspresi SQL, format?: aktif|uang|angka, lebar?},
      * form[] & filter[] {nama, label, tipe: text|textarea|number|uang|tahun|select|select-ajax|select-ajax-multi|switch,
      *   wajib?, opsi?: [nilai => teks], sumber?: nama route opsi, param?: [kunci filter => nama field],
-     *   filter_tetap?: [kunci filter => nilai] (dikirim ke route opsi),
+     *   filter_tetap?: [kunci filter => nilai] (dikirim ke route opsi), hanya_saat_ubah?: bool,
+     *   tipe tambahan: tanggal | waktu (datetime) | file (unggah; form dikirim multipart),
      *   lebar?: 1-12, bantuan?, bawaan?, kunci_saat_ubah?}, ukuran_modal?
      */
     abstract protected function tampilan(): array;
 
+    /** Nama permission untuk aksi view/create/edit/delete. */
+    protected function izin(string $aksi): string
+    {
+        return is_array($this->izin) ? $this->izin[$aksi] : "{$this->izin}.$aksi";
+    }
+
+    /**
+     * Aksi tambahan yang tersedia untuk baris ini: [nama aksi => URL]. Nama aksi harus ada di tampilan()['aksi'].
+     * Default: tidak ada. Sertakan hanya aksi yang statusnya cocok DAN permission-nya dimiliki user.
+     */
+    protected function aksiBaris(Model $model): array
+    {
+        return [];
+    }
+
+    /**
+     * Ubah/hapus boleh untuk baris ini? Default: ya (permission sudah dicek di halaman).
+     *
+     * @return array{edit: bool, delete: bool}
+     */
+    protected function bolehBaris(Model $model): array
+    {
+        return ['edit' => true, 'delete' => true];
+    }
+
     /** Baris JSON DataTables; default: id + setiap kolom (mendukung relasi bertitik). */
     protected function baris(Model $model): array
     {
-        $baris = ['id' => $model->getKey(), '_label' => $this->service()->label($model)];
+        $baris = [
+            'id' => $model->getKey(),
+            '_label' => $this->service()->label($model),
+            '_aksi' => (object) $this->aksiBaris($model),
+            '_boleh' => $this->bolehBaris($model),
+        ];
 
         // data_set: kolom bertitik (relasi.kolom) menjadi objek bersarang, seperti yang dibaca DataTables
         foreach ($this->tampilan()['kolom'] as $k) {
@@ -62,7 +97,10 @@ abstract class MasterDataController extends Controller
 
         foreach ($this->tampilan()['form'] as $f) {
             $v = $model->getAttribute($f['nama']);
-            $nilai[$f['nama']] = $v instanceof \DateTimeInterface ? $v->format('Y-m-d') : $v;
+            if ($v instanceof \DateTimeInterface) {
+                $v = $v->format(($f['tipe'] ?? '') === 'waktu' ? 'Y-m-d\TH:i' : 'Y-m-d');
+            }
+            $nilai[$f['nama']] = $f['tipe'] === 'file' ? null : $v;
         }
 
         return $nilai;
@@ -82,9 +120,9 @@ abstract class MasterDataController extends Controller
         $t = $this->tampilan() + ['filter' => [], 'ukuran_modal' => 'mw-650px', 'breadcrumb' => []];
         $user = auth()->user();
         $izin = [
-            'create' => $user->can("{$this->izin}.create"),
-            'edit' => $user->can("{$this->izin}.edit"),
-            'delete' => $user->can("{$this->izin}.delete"),
+            'create' => $user->can($this->izin('create')),
+            'edit' => $user->can($this->izin('edit')),
+            'delete' => $user->can($this->izin('delete')),
         ];
 
         return view('master-data.index', [
@@ -96,7 +134,9 @@ abstract class MasterDataController extends Controller
                 'kolom' => $t['kolom'],
                 'form' => collect($t['form'])->map(fn ($f) => [
                     'nama' => $f['nama'], 'tipe' => $f['tipe'], 'kunci_saat_ubah' => $f['kunci_saat_ubah'] ?? false,
+                    'hanya_saat_ubah' => $f['hanya_saat_ubah'] ?? false,
                 ])->values(),
+                'aksi' => $t['aksi'] ?? (object) [],
                 'izin' => $izin,
                 'url' => [
                     'data' => route("{$this->route}.data"),

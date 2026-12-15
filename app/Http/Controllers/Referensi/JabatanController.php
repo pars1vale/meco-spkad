@@ -13,7 +13,7 @@ class JabatanController extends MasterDataController
 {
     protected string $route = 'referensi.jabatan';
 
-    protected string $izin = 'referensi';
+    protected string|array $izin = 'referensi';
 
     protected function service(): MasterDataService
     {

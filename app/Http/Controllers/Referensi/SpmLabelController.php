@@ -11,7 +11,7 @@ class SpmLabelController extends MasterDataController
 {
     protected string $route = 'referensi.spm-label';
 
-    protected string $izin = 'referensi';
+    protected string|array $izin = 'referensi';
 
     protected function service(): MasterDataService
     {

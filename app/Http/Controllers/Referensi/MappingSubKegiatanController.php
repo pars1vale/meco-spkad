@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 
 abstract class MappingSubKegiatanController extends MasterDataController
 {
-    protected string $izin = 'referensi';
+    protected string|array $izin = 'referensi';
 
     protected string $judul;
 

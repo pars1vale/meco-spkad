@@ -12,7 +12,7 @@ class AkunController extends MasterDataController
 {
     protected string $route = 'referensi.akun';
 
-    protected string $izin = 'referensi';
+    protected string|array $izin = 'referensi';
 
     protected function service(): MasterDataService
     {

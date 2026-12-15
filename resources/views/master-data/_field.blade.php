@@ -4,7 +4,7 @@
   $nama = $awalan === 'filter' ? 'filter['.$f['nama'].']' : $f['nama'];
   $wajib = ($f['wajib'] ?? false) && $awalan === 'form';
 @endphp
-<div class="{{ $awalan === 'filter' ? 'me-3 my-1 w-200px' : 'col-md-'.($f['lebar'] ?? 12).' fv-row mb-6' }}">
+<div class="{{ $awalan === 'filter' ? 'me-3 my-1 w-200px' : 'col-md-'.($f['lebar'] ?? 12).' fv-row mb-6' }}" data-field="{{ $f['nama'] }}">
   @if ($f['tipe'] === 'switch')
     <label class="form-check form-switch form-check-custom form-check-solid {{ $awalan === 'form' ? 'mt-2' : '' }}">
       <input type="hidden" name="{{ $nama }}" value="0" />
@@ -32,9 +32,15 @@
           <option value="{{ $nilai }}">{{ $teks }}</option>
         @endforeach
       </select>
+    @elseif ($f['tipe'] === 'file')
+      <input class="form-control form-control-solid" type="file" name="{{ $nama }}" id="{{ $id }}" accept="{{ $f['accept'] ?? '' }}"
+        {{ $wajib ? 'required' : '' }} />
+      <div class="form-text" data-berkas="{{ $f['nama'] }}"></div>
     @else
       <input class="form-control form-control-solid" name="{{ $nama }}" id="{{ $id }}" data-bawaan="{{ $f['bawaan'] ?? '' }}"
         @switch($f['tipe'])
+          @case('tanggal') type="date" @break
+          @case('waktu') type="datetime-local" @break
           @case('number') type="number" step="any" @break
           @case('uang') type="number" step="0.01" min="0" @break
           @case('tahun') type="number" min="2000" max="2100" step="1" @break

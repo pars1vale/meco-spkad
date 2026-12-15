@@ -12,7 +12,7 @@ class WilayahController extends MasterDataController
 {
     protected string $route = 'referensi.wilayah';
 
-    protected string $izin = 'referensi';
+    protected string|array $izin = 'referensi';
 
     protected function service(): MasterDataService
     {

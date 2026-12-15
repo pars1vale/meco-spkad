@@ -53,22 +53,25 @@ class AppServiceProvider extends ServiceProvider
 
     /**
      * Route::masterData('urusan', UrusanController::class, 'referensi.urusan', 'referensi')
-     * → index, data, opsi, show, store, update, destroy, hapus-banyak dengan permission <izin>.view/create/edit/delete.
+     * → index, data, opsi, show, store, update, destroy, hapus-banyak dengan permission <izin>.view/create/edit/delete,
+     * atau peta ['view' => ..., 'create' => ..., 'edit' => ..., 'delete' => ...].
      */
     private function daftarkanRouteMasterData(): void
     {
-        Route::macro('masterData', function (string $uri, string $controller, string $nama, string $izin) {
-            Route::prefix($uri)->name($nama.'.')->controller($controller)->group(function () use ($izin) {
-                Route::middleware("permission:$izin.view")->group(function () {
+        Route::macro('masterData', function (string $uri, string $controller, string $nama, string|array $izin) {
+            $p = fn (string $aksi) => 'permission:'.(is_array($izin) ? $izin[$aksi] : "$izin.$aksi");
+
+            Route::prefix($uri)->name($nama.'.')->controller($controller)->group(function () use ($p) {
+                Route::middleware($p('view'))->group(function () {
                     Route::get('/', 'index')->name('index');
                     Route::get('data', 'data')->name('data');
                     Route::get('opsi', 'opsi')->name('opsi');
                     Route::get('{id}', 'show')->whereNumber('id')->name('show');
                 });
-                Route::post('/', 'store')->middleware("permission:$izin.create")->name('store');
-                Route::put('{id}', 'update')->whereNumber('id')->middleware("permission:$izin.edit")->name('update');
-                Route::delete('{id}', 'destroy')->whereNumber('id')->middleware("permission:$izin.delete")->name('destroy');
-                Route::post('hapus-banyak', 'bulkDestroy')->middleware("permission:$izin.delete")->name('bulk-destroy');
+                Route::post('/', 'store')->middleware($p('create'))->name('store');
+                Route::put('{id}', 'update')->whereNumber('id')->middleware($p('edit'))->name('update');
+                Route::delete('{id}', 'destroy')->whereNumber('id')->middleware($p('delete'))->name('destroy');
+                Route::post('hapus-banyak', 'bulkDestroy')->middleware($p('delete'))->name('bulk-destroy');
             });
         });
     }

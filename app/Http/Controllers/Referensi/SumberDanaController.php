@@ -11,7 +11,7 @@ class SumberDanaController extends MasterDataController
 {
     protected string $route = 'referensi.sumber-dana';
 
-    protected string $izin = 'referensi';
+    protected string|array $izin = 'referensi';
 
     protected function service(): MasterDataService
     {

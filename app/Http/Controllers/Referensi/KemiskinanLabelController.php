@@ -11,7 +11,7 @@ class KemiskinanLabelController extends MasterDataController
 {
     protected string $route = 'referensi.kemiskinan-label';
 
-    protected string $izin = 'referensi';
+    protected string|array $izin = 'referensi';
 
     protected function service(): MasterDataService
     {

@@ -11,7 +11,7 @@ class KelompokStandarHargaController extends MasterDataController
 {
     protected string $route = 'standar-harga.kelompok';
 
-    protected string $izin = 'standar-harga';
+    protected string|array $izin = 'standar-harga';
 
     protected function service(): MasterDataService
     {

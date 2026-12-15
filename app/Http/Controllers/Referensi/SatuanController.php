@@ -11,7 +11,7 @@ class SatuanController extends MasterDataController
 {
     protected string $route = 'referensi.satuan';
 
-    protected string $izin = 'referensi';
+    protected string|array $izin = 'referensi';
 
     protected function service(): MasterDataService
     {

@@ -28,11 +28,17 @@
   };
 
   async function kirim(url, method, body) {
-    const res = await fetch(url, {
-      method,
-      headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': cfg.csrf, 'X-Requested-With': 'XMLHttpRequest' },
-      body: body ? JSON.stringify(body) : undefined,
-    });
+    const headers = { 'Accept': 'application/json', 'X-CSRF-TOKEN': cfg.csrf, 'X-Requested-With': 'XMLHttpRequest' };
+    let isi;
+    if (body instanceof FormData) {
+      // PHP hanya mengurai multipart pada POST: PUT dikirim sebagai POST + _method
+      if (method !== 'POST') { body.append('_method', method); method = 'POST'; }
+      isi = body;
+    } else if (body) {
+      headers['Content-Type'] = 'application/json';
+      isi = JSON.stringify(body);
+    }
+    const res = await fetch(url, { method, headers, body: isi });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) {
       const err = new Error(json.message || `Terjadi kesalahan (${res.status}).`);
@@ -94,11 +100,16 @@
         className: ['uang', 'angka'].includes(k.format) ? 'text-end' : '',
       });
     });
-    if (cfg.izin.edit || cfg.izin.delete) {
+    const adaAksi = Object.keys(cfg.aksi || {}).length > 0;
+    if (cfg.izin.edit || cfg.izin.delete || adaAksi) {
       kolom.push({
         data: 'id', orderable: false, className: 'text-end text-nowrap',
-        render: (id, t, row) => (cfg.izin.edit ? `<button type="button" class="btn btn-icon btn-bg-light btn-active-color-primary btn-sm me-1 md-ubah" data-id="${esc(id)}" title="Ubah"><i class="ki-outline ki-pencil fs-2"></i></button>` : '')
-          + (cfg.izin.delete ? `<button type="button" class="btn btn-icon btn-bg-light btn-active-color-danger btn-sm md-hapus" data-id="${esc(id)}" data-label="${esc(row._label)}" title="Hapus"><i class="ki-outline ki-trash fs-2"></i></button>` : ''),
+        render: (id, t, row) => Object.entries(row._aksi || {}).map(([nama, url]) => {
+          const a = cfg.aksi[nama] || { label: nama, ikon: 'ki-setting-2' };
+          return `<button type="button" class="btn btn-icon btn-bg-light btn-active-color-${esc(a.warna || 'primary')} btn-sm me-1 md-aksi" data-aksi="${esc(nama)}" data-url="${esc(url)}" data-label="${esc(row._label)}" title="${esc(a.label)}"><i class="ki-outline ${esc(a.ikon || 'ki-setting-2')} fs-2"></i></button>`;
+        }).join('')
+          + (cfg.izin.edit && row._boleh?.edit !== false ? `<button type="button" class="btn btn-icon btn-bg-light btn-active-color-primary btn-sm me-1 md-ubah" data-id="${esc(id)}" title="Ubah"><i class="ki-outline ki-pencil fs-2"></i></button>` : '')
+          + (cfg.izin.delete && row._boleh?.delete !== false ? `<button type="button" class="btn btn-icon btn-bg-light btn-active-color-danger btn-sm md-hapus" data-id="${esc(id)}" data-label="${esc(row._label)}" title="Hapus"><i class="ki-outline ki-trash fs-2"></i></button>` : ''),
       });
     }
 
@@ -166,7 +177,11 @@
 
   function isiField(f, nilai, teks) {
     const $el = $form.find(`[name="${f.nama}"]`).not('[type=hidden]');
-    if (f.tipe === 'switch') {
+    $form.find(`[data-field="${f.nama}"]`).toggleClass('d-none', f.hanya_saat_ubah && idUbah === null);
+    if (f.tipe === 'file') {
+      $el.val('');
+      $form.find(`[data-berkas="${f.nama}"]`).text(teks ? `Berkas saat ini: ${teks}. Pilih berkas baru untuk mengganti.` : '');
+    } else if (f.tipe === 'switch') {
       $el.prop('checked', Number(nilai) === 1 || nilai === true);
     } else if (f.tipe === 'select-ajax-multi') {
       $el.empty();
@@ -197,9 +212,14 @@
 
   function dataForm() {
     const data = {};
+    const adaFile = cfg.form.some((f) => f.tipe === 'file');
     cfg.form.forEach((f) => {
       const $el = $form.find(`[name="${f.nama}"]`).not('[type=hidden]');
-      if ($el.prop('disabled')) return;
+      if ($el.prop('disabled') || (f.hanya_saat_ubah && idUbah === null)) return;
+      if (f.tipe === 'file') {
+        if ($el[0].files.length) data[f.nama] = $el[0].files[0];
+        return;
+      }
       if (f.tipe === 'switch') data[f.nama] = $el.is(':checked') ? 1 : 0;
       else if (f.tipe === 'select-ajax-multi') data[f.nama] = $el.val() || [];
       else {
@@ -207,7 +227,13 @@
         data[f.nama] = v === '' ? null : v;
       }
     });
-    return data;
+    if (!adaFile) return data;
+    const fd = new FormData();
+    Object.entries(data).forEach(([k, v]) => {
+      if (Array.isArray(v)) v.forEach((x) => fd.append(`${k}[]`, x));
+      else if (v !== null && v !== undefined) fd.append(k, v);
+    });
+    return fd;
   }
 
   function initForm() {
@@ -245,6 +271,30 @@
       } finally {
         tombol.removeAttribute('data-kt-indicator');
         tombol.disabled = false;
+      }
+    });
+  }
+
+  // ------------------------------------------------------------ aksi baris
+  function initAksi() {
+    $tabel.on('click', '.md-aksi', async function () {
+      const a = cfg.aksi[this.dataset.aksi] || {};
+      const url = this.dataset.url;
+      if (a.tautan) { window.location.href = url; return; }
+      const r = await Swal.fire({
+        title: a.label, html: `${esc(a.konfirmasi || 'Lanjutkan?')}<br><strong>${esc(this.dataset.label)}</strong>`,
+        icon: 'question', showCancelButton: true, confirmButtonText: 'Ya, lanjutkan', cancelButtonText: 'Batal',
+        input: a.alasan ? 'textarea' : undefined, inputPlaceholder: 'Alasan (wajib)',
+        inputValidator: a.alasan ? (v) => (!v || !v.trim() ? 'Alasan wajib diisi.' : undefined) : undefined,
+        buttonsStyling: false, customClass: { confirmButton: 'btn btn-primary', cancelButton: 'btn btn-secondary', input: 'form-control' },
+      });
+      if (!r.isConfirmed) return;
+      try {
+        const res = await kirim(url, 'POST', a.alasan ? { alasan: r.value } : {});
+        toastr.success(res.message, 'BERHASIL');
+        dt.ajax.reload(null, false);
+      } catch (e) {
+        toastr.error(e.message, 'GAGAL');
       }
     });
   }
@@ -298,6 +348,7 @@
     initSelect($('#md_filter'));
     initTabel();
     initForm();
+    initAksi();
     initHapus();
   });
 })();
