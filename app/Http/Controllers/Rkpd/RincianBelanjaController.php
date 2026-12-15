@@ -20,7 +20,7 @@ class RincianBelanjaController extends Controller
             if (! $tahunAnggaran) {
                 Log::error('Tahun anggaran belum dipilih di session', ['id_sub_bl' => $id]);
 
-                return redirect()->route('rkpd.renja.index')
+                return redirect()->route('penganggaran.renja.index')
                     ->with('error', 'Tahun anggaran belum dipilih. Silakan pilih tahun anggaran terlebih dahulu.');
             }
 
@@ -40,7 +40,7 @@ class RincianBelanjaController extends Controller
             if (! $subKegiatan) {
                 Log::error('Sub kegiatan tidak ditemukan', ['id_sub_bl' => $id]);
 
-                return redirect()->route('rkpd.renja.index')
+                return redirect()->route('penganggaran.renja.index')
                     ->with('error', 'Data sub kegiatan tidak ditemukan');
             }
 
@@ -208,7 +208,7 @@ class RincianBelanjaController extends Controller
             Log::error('Error showRincian: ' . $e->getMessage());
             Log::error($e->getTraceAsString());
 
-            return redirect()->route('rkpd.renja.index')
+            return redirect()->route('penganggaran.renja.index')
                 ->with('error', 'Terjadi kesalahan: ' . $e->getMessage());
         }
     }

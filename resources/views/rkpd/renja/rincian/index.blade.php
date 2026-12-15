@@ -14,14 +14,14 @@
             <li class="breadcrumb-item text-muted">Rkpd</li>
             <li class="breadcrumb-item"><span class="bullet bg-gray-400 w-5px h-2px"></span></li>
             <li class="breadcrumb-item text-muted">
-              <a href="{{ route('rkpd.renja.index') }}" class="text-muted text-hover-primary">Renja</a>
+              <a href="{{ route('penganggaran.renja.index') }}" class="text-muted text-hover-primary">Renja</a>
             </li>
             <li class="breadcrumb-item"><span class="bullet bg-gray-400 w-5px h-2px"></span></li>
             <li class="breadcrumb-item text-muted">Rincian Belanja</li>
           </ul>
         </div>
         <div class="d-flex align-items-center gap-2">
-          <a href="{{ route('rkpd.renja.index') }}" class="btn btn-sm btn-light">
+          <a href="{{ route('penganggaran.renja.index') }}" class="btn btn-sm btn-light">
             <i class="ki-outline ki-arrow-left fs-3"></i>
             Kembali
           </a>

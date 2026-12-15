@@ -43,7 +43,8 @@ abstract class MasterDataController extends Controller
      *   wajib?, opsi?: [nilai => teks], sumber?: nama route opsi, param?: [kunci filter => nama field],
      *   filter_tetap?: [kunci filter => nilai] (dikirim ke route opsi), hanya_saat_ubah?: bool,
      *   tipe tambahan: tanggal | waktu (datetime) | file (unggah; form dikirim multipart) | password,
-     *   lebar?: 1-12, bantuan?, bawaan?, kunci_saat_ubah?}, ukuran_modal?
+     *   lebar?: 1-12, bantuan?, bawaan?, kunci_saat_ubah?}, ukuran_modal?,
+     * tombol? [{label, ikon?, url, konfirmasi?}] (tombol toolbar → POST url; sertakan hanya bila user berhak)
      */
     abstract protected function tampilan(): array;
 

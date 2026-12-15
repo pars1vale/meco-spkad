@@ -23,6 +23,12 @@
 
           <div class="card-toolbar">
             <div class="d-flex justify-content-end" id="md_toolbar_dasar">
+              @foreach ($t['tombol'] ?? [] as $b)
+                <button type="button" class="btn btn-light-primary me-3" data-md-tombol data-url="{{ $b['url'] }}"
+                  data-label="{{ $b['label'] }}" data-konfirmasi="{{ $b['konfirmasi'] ?? '' }}">
+                  <i class="ki-outline {{ $b['ikon'] ?? 'ki-setting-2' }} fs-2"></i> {{ $b['label'] }}
+                </button>
+              @endforeach
               @if ($izin['create'])
                 <button type="button" class="btn btn-primary" id="md_tambah">
                   <i class="ki-outline ki-plus fs-2"></i> Tambah

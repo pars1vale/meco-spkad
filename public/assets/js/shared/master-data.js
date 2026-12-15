@@ -299,6 +299,25 @@
     });
   }
 
+  // ------------------------------------------------------------ tombol toolbar (aksi tingkat halaman)
+  function initTombol() {
+    $('[data-md-tombol]').on('click', async function () {
+      const r = await Swal.fire({
+        title: this.dataset.label, html: esc(this.dataset.konfirmasi || 'Lanjutkan?'), icon: 'question',
+        showCancelButton: true, confirmButtonText: 'Ya, lanjutkan', cancelButtonText: 'Batal', buttonsStyling: false,
+        customClass: { confirmButton: 'btn btn-primary', cancelButton: 'btn btn-secondary' },
+      });
+      if (!r.isConfirmed) return;
+      try {
+        const res = await kirim(this.dataset.url, 'POST', {});
+        toastr.success(res.message, 'BERHASIL');
+        dt.ajax.reload(null, false);
+      } catch (e) {
+        toastr.error(e.message, 'GAGAL');
+      }
+    });
+  }
+
   // ------------------------------------------------------------ hapus
   function konfirmasi(html) {
     return Swal.fire({
@@ -349,6 +368,7 @@
     initTabel();
     initForm();
     initAksi();
+    initTombol();
     initHapus();
   });
 })();

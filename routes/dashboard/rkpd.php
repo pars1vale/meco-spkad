@@ -4,23 +4,11 @@ use App\Http\Controllers\Rkpd\DokumenAnggaran\RkaPembiayaanController;
 use App\Http\Controllers\Rkpd\DokumenAnggaran\RkaRekapBelanjaController;
 use App\Http\Controllers\Rkpd\DokumenAnggaran\RkaPendapatanController;
 use App\Http\Controllers\Rkpd\DokumenAnggaran\RkaSkpdController;
-use App\Http\Controllers\Rkpd\RenjaController;
 use App\Http\Controllers\Rkpd\RincianBelanjaController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth')->prefix('rkpd')->group(function () {
-    // ==================== RENJA (Sub Kegiatan) ====================
-    Route::get('/renja', [RenjaController::class, 'index'])->name('rkpd.renja.index');
-    Route::get('/renja/sub-kegiatan', [RenjaController::class, 'getSubKegiatanBySkpd'])->name('sub-kegiatan');
-    Route::post('/rkpd/renja/store', [RenjaController::class, 'store'])->name('renja.store');
-    Route::get('renja/data', [RenjaController::class, 'getData'])->name('renja.data');
-    Route::get('renja/ringkasan-pagu', [RenjaController::class, 'ringkasanPagu'])->name('renja.ringkasan-pagu');
-    Route::get('/renja/{id}/edit', [RenjaController::class, 'edit'])->name('renja.edit');
-    Route::put('/renja/{id}', [RenjaController::class, 'update'])->name('renja.update');
-    Route::delete('/renja/{id}', [RenjaController::class, 'destroy'])->name('renja.destroy');
-    Route::get('/renja/export-pdf/{id_skpd}', [RenjaController::class, 'exportPdf'])->name('renja.export-pdf');
-    Route::get('/renja/{id}/cetak-rincian', [RenjaController::class, 'cetakRincian'])->name('renja.cetak-rincian');
-    Route::get('rkpd/renja/{id}/ttd-default', [RenjaController::class, 'ttdDefault'])->name('renja.ttd-default');
+    // Renja dipindah ke routes/dashboard/penganggaran.php (langkah 8a). Rincian lama menunggu langkah 8b.
     // View Rincian Belanja
     Route::get('/renja/{id}/rincian', [RincianBelanjaController::class, 'index'])->name('renja.rincian');
     // CRUD Rincian

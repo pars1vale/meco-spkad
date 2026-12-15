@@ -14,7 +14,7 @@
             <li class="breadcrumb-item text-muted">RKPD</li>
             <li class="breadcrumb-item"><span class="bullet bg-gray-400 w-5px h-2px"></span></li>
             <li class="breadcrumb-item text-muted">
-              <a href="{{ route('rkpd.renja.index') }}" class="text-muted text-hover-primary">Renja</a>
+              <a href="{{ route('penganggaran.renja.index') }}" class="text-muted text-hover-primary">Renja</a>
             </li>
             <li class="breadcrumb-item"><span class="bullet bg-gray-400 w-5px h-2px"></span></li>
             <li class="breadcrumb-item text-muted">
