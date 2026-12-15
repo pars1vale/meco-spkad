@@ -10,76 +10,10 @@ use Illuminate\Support\Facades\DB;
 /** Langkah 8b: RKA belanja (kelompok, rincian dari standar harga, hitung server, batas pagu, salin antarjadwal). */
 class RkaBelanjaTest extends PenganggaranTestCase
 {
-    private array $satuan = [];
-
-    private int $akun;
-
-    private int $akunLain;
-
-    private int $ssh;
-
     protected function setUp(): void
     {
         parent::setUp();
-        DB::table('jadwal')->where('id', $this->jadwal)->update(['allow_rincian_belanja' => true]);
-
-        foreach (['OH', 'Orang', 'Hari', 'Paket'] as $s) {
-            $this->satuan[$s] = DB::table('satuan')->insertGetId(['nama_satuan' => $s]);
-        }
-        $akun = fn (string $kode, int $level, string $jenis = 'belanja') => DB::table('akun')->insertGetId([
-            'tahun_anggaran' => self::TAHUN, 'kode_akun' => $kode, 'nama_akun' => "Akun $kode", 'level' => $level, 'jenis_akun' => $jenis,
-        ]);
-        $this->akun = $akun('5.1.02.01.01.0026', 6);
-        $this->akunLain = $akun('5.1.02.02.01.0003', 6);
-        $akunInduk = $akun('5.1.02.01.01', 5);
-
-        $kel = DB::table('kelompok_standar_harga')->insertGetId(['kode_kel_standar_harga' => '1.1.7', 'nama_kel_standar_harga' => 'Honorarium']);
-        $sh = fn (string $kode, string $nama, int $harga, bool $aktif = true) => DB::table('standar_harga')->insertGetId([
-            'id_satuan' => $this->satuan['OH'], 'id_kel_standar_harga' => $kel, 'tahun_anggaran' => self::TAHUN, 'tipe_standar_harga' => 'SSH',
-            'kode_standar_harga' => $kode, 'nama_standar_harga' => $nama, 'spesifikasi' => "Spek $nama", 'harga' => $harga, 'active' => $aktif,
-        ]);
-        $this->ssh = $sh('1.1.7.00001', 'Narasumber', 150000);
-        $sh('1.1.7.00002', 'Moderator', 100000); // tanpa akun: tidak ditawarkan
-        $nonaktif = $sh('1.1.7.00003', 'Panitia', 90000, false);
-        DB::table('standar_harga_rek_belanja')->insert([
-            ['id_standar_harga' => $this->ssh, 'id_akun' => $this->akun], ['id_standar_harga' => $this->ssh, 'id_akun' => $akunInduk],
-            ['id_standar_harga' => $nonaktif, 'id_akun' => $this->akun],
-        ]);
-    }
-
-    /** Sub kegiatan berpagu + sumber dana DAU (+ DAK opsional), siap diisi rincian. */
-    private function dokumen(string $pagu = '100000000', array $dana = ['DAU' => '100000000']): int
-    {
-        $id = $this->buat();
-        $this->kirim('PUT', "/penganggaran/renja/$id/pagu", ['pagu_indikatif' => $pagu], $this->tapd)->assertOk();
-        $this->kirim('PUT', "/penganggaran/renja/$id/indikator", ['baris' => [['jenis' => 'keluaran_subkegiatan', 'uraian' => 'Dokumen', 'target' => '1']]])->assertOk();
-        $this->aturDana($id, $dana);
-
-        return $id;
-    }
-
-    private function aturDana(int $id, array $dana): void
-    {
-        $baris = collect($dana)->map(fn ($n, $k) => ['id_sumber_dana' => $this->dana[$k], 'nominal' => $n])->values()->all();
-        $this->kirim('PUT', "/penganggaran/renja/$id/sumber-dana", ['baris' => $baris])->assertOk();
-    }
-
-    private function idDana(int $id, string $kode = 'DAU'): int
-    {
-        return DB::table('sub_keg_bl_sumberdana')->where('id_sub_keg_bl', $id)->where('id_sumber_dana', $this->dana[$kode])->value('id');
-    }
-
-    private function kelompok(int $id, string $tipe, string $uraian, ?int $induk = null): int
-    {
-        return $this->kirim('POST', "/penganggaran/rka-belanja/$id/kelompok", ['tipe' => $tipe, 'uraian' => $uraian, 'id_induk' => $induk])->assertCreated()->json('id');
-    }
-
-    private function dataRincian(int $id, int $kelompok, array $ubah = []): array
-    {
-        return $ubah + [
-            'id_kelompok' => $kelompok, 'id_standar_harga' => $this->ssh, 'id_akun' => $this->akun, 'id_sumberdana_subkeg' => $this->idDana($id),
-            'ppn_persen' => 11, 'koefisien' => [['volume' => 2, 'id_satuan' => $this->satuan['Orang']], ['volume' => 3, 'id_satuan' => $this->satuan['Hari']]],
-        ];
+        $this->siapkanRka();
     }
 
     public function test_hitung_volume_total_dan_pembulatan(): void

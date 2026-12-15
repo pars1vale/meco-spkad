@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Penganggaran\RakController;
 use App\Http\Controllers\Penganggaran\RenjaController;
 use App\Http\Controllers\Penganggaran\RkaBelanjaController;
 use Illuminate\Support\Facades\Route;
@@ -32,5 +33,16 @@ Route::prefix('penganggaran')->name('penganggaran.')->group(function () {
         Route::post('{id}/rincian', 'simpanRincian')->whereNumber('id')->middleware('permission:rka-belanja.create')->name('rincian.store');
         Route::put('{id}/rincian/{idRincian}', 'simpanRincian')->whereNumber(['id', 'idRincian'])->middleware('permission:rka-belanja.edit')->name('rincian.update');
         Route::delete('{id}/rincian/{idRincian}', 'hapusRincian')->whereNumber(['id', 'idRincian'])->middleware('permission:rka-belanja.delete')->name('rincian.destroy');
+    });
+
+    // 8c Anggaran Kas (RAK)
+    Route::prefix('rak')->name('rak.')->controller(RakController::class)->group(function () {
+        Route::middleware('permission:rak.view')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('data', 'data')->name('data');
+            Route::get('{id}', 'isi')->whereNumber('id')->name('isi');
+        });
+        Route::put('{id}', 'simpan')->whereNumber('id')->middleware('permission:rak.edit')->name('simpan');
+        Route::post('{id}/bagi-rata', 'bagiRata')->whereNumber('id')->middleware('permission:rak.edit')->name('bagi-rata');
     });
 });
