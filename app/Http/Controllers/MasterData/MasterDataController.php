@@ -44,7 +44,8 @@ abstract class MasterDataController extends Controller
      *   filter_tetap?: [kunci filter => nilai] (dikirim ke route opsi), hanya_saat_ubah?: bool,
      *   tipe tambahan: tanggal | waktu (datetime) | file (unggah; form dikirim multipart) | password,
      *   lebar?: 1-12, bantuan?, bawaan?, kunci_saat_ubah?}, ukuran_modal?,
-     * tombol? [{label, ikon?, url, konfirmasi?}] (tombol toolbar → POST url; sertakan hanya bila user berhak)
+     * tombol? [{label, ikon?, url, konfirmasi?}] (tombol toolbar → POST url; sertakan hanya bila user berhak),
+     * baca_saja? (tanpa tambah/ubah/hapus; cukup route index & data)
      */
     abstract protected function tampilan(): array;
 
@@ -120,10 +121,11 @@ abstract class MasterDataController extends Controller
     {
         $t = $this->tampilan() + ['filter' => [], 'ukuran_modal' => 'mw-650px', 'breadcrumb' => []];
         $user = auth()->user();
+        $baca = $t['baca_saja'] ?? false;
         $izin = [
-            'create' => $user->can($this->izin('create')),
-            'edit' => $user->can($this->izin('edit')),
-            'delete' => $user->can($this->izin('delete')),
+            'create' => ! $baca && $user->can($this->izin('create')),
+            'edit' => ! $baca && $user->can($this->izin('edit')),
+            'delete' => ! $baca && $user->can($this->izin('delete')),
         ];
 
         return view('master-data.index', [
@@ -141,8 +143,8 @@ abstract class MasterDataController extends Controller
                 'izin' => $izin,
                 'url' => [
                     'data' => route("{$this->route}.data"),
-                    'dasar' => route("{$this->route}.store"),
-                    'hapus_banyak' => route("{$this->route}.bulk-destroy"),
+                    'dasar' => $baca ? null : route("{$this->route}.store"),
+                    'hapus_banyak' => $baca ? null : route("{$this->route}.bulk-destroy"),
                 ],
                 'csrf' => csrf_token(),
             ],

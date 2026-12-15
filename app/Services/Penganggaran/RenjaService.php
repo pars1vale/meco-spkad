@@ -28,7 +28,7 @@ use Illuminate\Support\Facades\DB;
  *  - sub kegiatan harus berlaku & aktif pada TA; satu baris per (jadwal, unit, sub kegiatan)
  *  - pagu indikatif diisi TAPD (renja.set-pagu) dan tidak boleh di bawah pagu rincian
  *  - ajukan: ada indikator, waktu pelaksanaan, sumber dana, dan Σ sumber dana = pagu acuan
- *    (pagu rincian bila sudah ada rincian, selainnya pagu indikatif)
+ *    (pagu rincian bila sudah ada rincian, selainnya pagu indikatif); bila ada rincian, tiap sumber dana = Σ rincian-nya
  */
 class RenjaService extends MasterDataService
 {
@@ -312,6 +312,8 @@ class RenjaService extends MasterDataService
                 $masalah[] = 'sumber dana belum diisi';
             } elseif (bccomp($totalDana, $acuan, 2) !== 0) {
                 $masalah[] = sprintf('total sumber dana (%s) harus sama dengan pagu (%s)', self::rupiah($totalDana), self::rupiah($acuan));
+            } else {
+                array_push($masalah, ...app(RkaBelanjaService::class)->cekSumberDana($d));
             }
 
             if ($masalah) {
@@ -322,7 +324,7 @@ class RenjaService extends MasterDataService
 
     /**
      * Salin Renja dari jadwal sumber (jadwal aktif → id_jadwal_sumber) untuk unit yang boleh diakses user dan
-     * gerbangnya terbuka. Yang sudah ada di jadwal aktif dilewati. Rincian belanja disalin pada langkah 8b.
+     * gerbangnya terbuka. Yang sudah ada di jadwal aktif dilewati. Kelompok & rincian RKA ikut disalin (RkaBelanjaService::salin).
      *
      * @return array{disalin: int, dilewati: int}
      */
@@ -363,7 +365,11 @@ class RenjaService extends MasterDataService
                 $baru->indikator()->createMany($a->indikator->map->only(['jenis', 'uraian', 'id_satuan', 'target'])->all());
                 $baru->lokasi()->createMany($a->lokasi->map->only(['id_wilayah'])->all());
                 $baru->label()->createMany($a->label->map->only(['id_label_prioritas'])->all());
-                $baru->sumberdana()->createMany($a->sumberdana->map->only(['id_sumber_dana', 'nominal'])->all());
+                $petaDana = [];
+                foreach ($a->sumberdana as $d) {
+                    $petaDana[$d->id] = $baru->sumberdana()->create($d->only(['id_sumber_dana', 'nominal']))->id;
+                }
+                app(RkaBelanjaService::class)->salin($a, $baru, $petaDana);
                 $hasil['disalin']++;
             }
 

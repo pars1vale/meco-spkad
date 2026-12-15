@@ -4,37 +4,10 @@ use App\Http\Controllers\Rkpd\DokumenAnggaran\RkaPembiayaanController;
 use App\Http\Controllers\Rkpd\DokumenAnggaran\RkaRekapBelanjaController;
 use App\Http\Controllers\Rkpd\DokumenAnggaran\RkaPendapatanController;
 use App\Http\Controllers\Rkpd\DokumenAnggaran\RkaSkpdController;
-use App\Http\Controllers\Rkpd\RincianBelanjaController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth')->prefix('rkpd')->group(function () {
-    // Renja dipindah ke routes/dashboard/penganggaran.php (langkah 8a). Rincian lama menunggu langkah 8b.
-    // View Rincian Belanja
-    Route::get('/renja/{id}/rincian', [RincianBelanjaController::class, 'index'])->name('renja.rincian');
-    // CRUD Rincian
-    Route::post('/rincian/store', [RincianBelanjaController::class, 'storerincian'])->name('rincian.store');
-    Route::put('/rincian/update/{id}', [RincianBelanjaController::class, 'updateRincian'])->name('rincian.update');
-    Route::delete('/rincian/delete/{id}', [RincianBelanjaController::class, 'destroyRincian'])->name('rincian.delete');
-    Route::get('/rincian/edit/{id}', [RincianBelanjaController::class, 'editRincian'])->name('rincian.edit');
-
-    // Akun & Detail Akun
-    Route::get('/rincian/get-akun', [RincianBelanjaController::class, 'getAkunByJenisBelanja'])->name('rincian.get-akun');
-    Route::get('/rincian/get-detail-akun', [RincianBelanjaController::class, 'getDetailAkun'])->name('rincian.get-detail-akun');
-
-    // SSH & Search Komponen
-    Route::get('/rincian/get-ssh-data', [RincianBelanjaController::class, 'getSshData'])->name('rincian.get-ssh-data');
-    Route::get('/rincian/search-komponen', [RincianBelanjaController::class, 'searchKomponen'])->name('rincian.search-komponen');
-
-    // Paket Belanja
-    Route::get('/paket-belanja/list', [RincianBelanjaController::class, 'getPaketBelanjaList'])->name('paket.list');
-    Route::post('/paket-belanja/store', [RincianBelanjaController::class, 'storePaketBelanja'])->name('paket.store');
-    Route::get('/paket-belanja/detail/{id}', [RincianBelanjaController::class, 'getPaketBelanjaDetail'])->name('paket.detail');
-    Route::put('/paket-belanja/update/{id}', [RincianBelanjaController::class, 'updatePaketBelanja'])->name('paket.update');
-    Route::delete('/paket-belanja/delete/{id}', [RincianBelanjaController::class, 'deletePaketBelanja'])->name('paket.delete');
-
-    // Mintag (Kategori Belanja)
-    Route::get('mintag/list', [RincianBelanjaController::class, 'getMintagList'])->name('mintag.list');
-    Route::post('mintag/store', [RincianBelanjaController::class, 'storeMintag'])->name('mintag.store');
+    // Renja & rincian belanja dipindah ke routes/dashboard/penganggaran.php (langkah 8a/8b).
 
     // dokumen anggaran
     Route::middleware('auth')->prefix('dokumen-anggaran')->group(function () {
