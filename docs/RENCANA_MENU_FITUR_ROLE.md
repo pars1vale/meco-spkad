@@ -435,9 +435,26 @@ Baris tanpa centang (`pihak-ketiga.delete`, `kontrak.delete`, `pegawai.delete`, 
 | 7b ✅ | **Standar Harga**: kelompok (lintas tahun) dan item SSH/HSPK/ASB/SBU per TA. Kode diawali kode kelompok, otomatis bila dikosongkan (`<kelompok>.<urut 5 digit>`). Rekening belanja (akun belanja level 6) dipilih langsung di form (multi-select). Diuji di `tests/Feature/StandarHarga` + browser |
 | 7c ✅ | **Penjadwalan**: tahap, sub tahap, periode RPJMD (5 tahun, tidak beririsan), jadwal (draft → aktif ↔ ditutup → dikunci; **satu jadwal aktif per TA**; izin input awal dari bawaan tahap; DPA aktif satu per TA hanya untuk jadwal dikunci), perpanjangan per unit (alasan wajib), dokumen penetapan (unggah PDF privat + unduh). `JadwalService::bolehInput()` = gerbang input untuk langkah 8. Kerangka master data: aksi baris, field tanggal/waktu/berkas, peta permission per aksi. Diuji di `tests/Feature/Penjadwalan` + browser |
 | 7d ✅ | **Pengaturan**: perangkat daerah (hierarki satu tingkat SKPD → sub unit, bidang urusan maks. 3; route `pengaturan.perangkat-daerah.pilihan` = pilihan unit untuk semua form, dibatasi cakupan unit), pegawai (profil lintas tahun + penempatan per TA; NIP yang sudah ada memakai profil yang sama; NIK/NPWP terenkripsi & disamarkan bagi yang tidak berhak ubah), pejabat (hanya jabatan sistem; pegawai aktif di SKPD yang sama; PA hanya di SKPD; satu pejabat aktif per unit/periode untuk PA, KPA, PPK-SKPD, bendahara; PPKD & BUD satu se-pemda; PA/PPKD/BUD/Kuasa BUD hanya ditetapkan user `data.semua-unit`; `PejabatService::penandatangan()` = sumber penandatangan untuk langkah 12), penomoran F17 (template per jenis per TA; per unit wajib `{KODE_UNIT}`, bulanan wajib `{BULAN}`/`{BULAN_ROMAWI}`; cakupan & reset terkunci setelah ada nomor terbit), manajemen user (role tanpa `data.semua-unit` wajib tertaut pegawai; satu akun per pegawai; tidak bisa menonaktifkan/menghapus diri sendiri; minimal satu super-admin aktif), role & permission (role sistem tidak bisa diganti nama/dihapus; halaman centang permission per kelompok). Login: username **atau NIP pegawai**, akun nonaktif ditolak dan sesinya diputus; registrasi mandiri ditiadakan. Diuji di `tests/Feature/Pengaturan` + browser |
-| 8 | Penganggaran: Renja → RKA → RAK → Pendapatan/Pembiayaan → Verifikasi → Penetapan |
+| 8 | Penganggaran, dipecah (setiap sub memakai gerbang `JadwalService::bolehInput()` dan `DokumenWorkflowService`): |
+| 8a | **Renja / Sub Kegiatan**: sub kegiatan per unit & jadwal (nomenklatur berlaku di TA), indikator, lokasi, sumber dana (Σ nominal = pagu), label, waktu pelaksanaan, prakiraan maju, pagu indikatif (TAPD), salin dari jadwal sumber, ajukan |
+| 8b | **RKA Belanja**: kelompok paket/subtitle, rincian dari standar harga (akun terpetakan), koefisien maks. 4 → volume, PPN, total dihitung server, Σ rincian ≤ pagu indikatif |
+| 8c | **Anggaran Kas (RAK)**: nilai per bulan per rincian, bagi rata, Σ RAK = total rincian, hanya saat `allow_rak` |
+| 8d | **RKA Pendapatan & Pembiayaan**: CRUD per unit & jadwal, akun pendapatan / pembiayaan 6.1 & 6.2, ajukan |
+| 8e | **Verifikasi TAPD**: kotak masuk dokumen diajukan (Renja/RKA/pendapatan/pembiayaan), verifikasi → validasi / tolak beralasan, komponen riwayat persetujuan |
+| 8f | **Penetapan Anggaran**: tetapkan & kunci semua dokumen satu jadwal; cek Σ rincian = pagu, Σ sumber dana = pagu, Σ RAK = rincian |
+| 8g | **Rekap & Cetak RKA**: rekap per SKPD/program/kegiatan/sub kegiatan/akun/sumber dana; cetak RKA-SKPD, rincian, pendapatan & pembiayaan (PDF) |
 | 9 | DPA |
 | 10 | SPD (F16–F21) |
-| 11 | Data penatausahaan (F12, F13, rekening, UP, RKUD) |
-| 12 | SPP → SPM → SP2D → SPJ (F01–F11, F14) |
+| 11 | Data penatausahaan, dipecah: |
+| 11a | **Bank & RKUD**: master bank, jenis RKUD, rekening kas umum daerah |
+| 11b | **Rekening SKPD & Besaran UP**: rekening bendahara per unit per TA; besaran UP & UP-KKPD per unit per TA |
+| 11c | **Pihak Ketiga (F12)**: rekanan/pegawai/bendahara, NPWP terenkripsi & disamarkan, rekening bank |
+| 11d | **Kontrak (F13)**: per unit & sub kegiatan, nomor unik per unit-tahun, nilai kontrak vs realisasi SPP LS |
+| 12 | SPP → SPM → SP2D → SPJ, dipecah: |
+| 12a | **Sisa pagu & pilih rincian DPA (F03)**: layanan pagu DPA, realisasi (LS = SP2D terbit; UP/GU/TU = SPJ disahkan), outstanding, sisa, posisi SPD; modal pilih rincian. Dipakai ulang oleh F15 |
+| 12b | **SPP (F01–F04)**: daftar, form per jenis (UP/GU/TU/LS), potongan, ajukan, verifikasi PPK-SKPD, batal |
+| 12c | **SPM (F05–F06)**: antrian SPP siap SPM, PPK-SKPD menyiapkan, PA/KPA kirim ke BUD / kembalikan, batal |
+| 12d | **SP2D (F07–F08c)**: antrian SPM, terima/tolak BUD, terbitkan (RKUD, nomor resmi), cairkan, batalkan |
+| 12e | **SPJ (F09–F11)**: daftar, form bukti per rincian DPA, ajukan, pengesahan PPK-SKPD |
+| 12f | **Cetak dokumen (F14)**: SPP/SPM/SP2D/SPJ dengan snapshot penandatangan dari `PejabatService::penandatangan()` |
 | 13 | Dashboard, Monitoring Sisa Pagu (F15), Laporan |
