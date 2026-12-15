@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use Auth;
 use Brian2694\Toastr\Facades\Toastr;
-use Carbon\Carbon;
 use Illuminate\Foundation\Auth\AuthenticatesUsers;
 use Illuminate\Http\Request;
 use Session;
@@ -42,42 +41,37 @@ class LoginController extends Controller
 
         try {
             $login = $request->username;
-            $password = $request->password;
 
-            // Cari user berdasarkan username ATAU nip
+            // Cari user berdasarkan username ATAU NIP pegawai yang ditautkan
             $user = User::where('username', $login)
-                ->orWhere('nip', $login)
+                ->orWhereHas('pegawaiProfil', fn ($q) => $q->where('nip', $login))
                 ->first();
 
-            if (! $user) {
-                Toastr::error('Username / NIP tidak ditemukan.', 'Error');
+            // pesan sama untuk user tidak ada / password salah: tidak membocorkan username yang terdaftar
+            if (! $user || ! Auth::attempt(['username' => $user->username, 'password' => $request->password])) {
+                Toastr::error('Username / NIP atau password salah.', 'Error');
 
-                return redirect()->back()->withInput();
+                return redirect()->back()->withInput($request->only('username'));
             }
 
-            // Coba auth menggunakan username yang ditemukan
-            if (Auth::attempt(['username' => $user->username, 'password' => $password])) {
-                $dt = Carbon::now();
-                $authUser = Auth::user();
+            if (! $user->active) {
+                Auth::logout();
+                Toastr::error('Akun Anda dinonaktifkan. Hubungi administrator.', 'Error');
 
-                // Simpan session user
-                Session::put('user_id', $authUser->id);
-                Session::put('username', $authUser->username);
-                Session::put('nip', $authUser->nip);
-
-                // Update last login
-                User::where('id', $authUser->id)->update([
-                    'last_login' => $dt->toDayDateTimeString(),
-                ]);
-
-                Toastr::success('Login berhasil! Silakan pilih tahun anggaran.', 'Success');
-
-                return redirect()->intended('/tahun-anggaran/pilih');
-            } else {
-                Toastr::error('Password salah.', 'Error');
-
-                return redirect()->back()->withInput();
+                return redirect()->back()->withInput($request->only('username'));
             }
+
+            $request->session()->regenerate();
+            $authUser = Auth::user();
+
+            // Simpan session user
+            Session::put('user_id', $authUser->id);
+            Session::put('username', $authUser->username);
+            Session::put('nip', $authUser->nip);
+
+            Toastr::success('Login berhasil! Silakan pilih tahun anggaran.', 'Success');
+
+            return redirect()->intended('/tahun-anggaran/pilih');
         } catch (\Exception $e) {
             \Log::error($e);
             Toastr::error('Terjadi kesalahan saat login.', 'Error');

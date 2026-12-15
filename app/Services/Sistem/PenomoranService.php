@@ -86,11 +86,20 @@ class PenomoranService
         return $nomor;
     }
 
-    /** Contoh nomor untuk layar F17 (tidak menaikkan counter). */
+    /**
+     * Contoh nomor untuk layar F17 (tidak menaikkan counter). Cakupan per unit tanpa $idUnit:
+     * urutan dihitung dari 1 dan {KODE_UNIT} ditampilkan sebagai [KODE-UNIT].
+     */
     public function pratinjau(Penomoran $template, ?int $idUnit = null, ?Carbon $tanggal = null, ?string $jenis = null): string
     {
         $tanggal ??= now();
-        $counter = $this->cariCounter($template, $idUnit, $tanggal);
+
+        if ($template->cakupan === 'unit' && $idUnit === null) {
+            $template = (clone $template)->forceFill(['format_nomor' => str_replace('{KODE_UNIT}', '[KODE-UNIT]', $template->format_nomor)]);
+            $counter = null;
+        } else {
+            $counter = $this->cariCounter($template, $idUnit, $tanggal);
+        }
 
         return $this->susun(
             $template,

@@ -54,8 +54,7 @@
             </div>
 
             <div class="text-gray-500 text-center fw-semibold fs-6">
-              Belum punya akun?
-              <a href="{{ route('register') }}" class="link-primary">Daftar</a>
+              Belum punya akun? Hubungi administrator.
             </div>
           </form>
 

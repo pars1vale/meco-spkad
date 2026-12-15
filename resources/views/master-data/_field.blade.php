@@ -44,6 +44,7 @@
           @case('number') type="number" step="any" @break
           @case('uang') type="number" step="0.01" min="0" @break
           @case('tahun') type="number" min="2000" max="2100" step="1" @break
+          @case('password') type="password" autocomplete="new-password" maxlength="100" @break
           @default type="text" maxlength="{{ $f['maks'] ?? 255 }}"
         @endswitch
         placeholder="{{ $awalan === 'filter' ? $f['label'] : '' }}" {{ $wajib ? 'required' : '' }} />

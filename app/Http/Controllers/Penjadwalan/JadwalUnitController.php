@@ -9,8 +9,6 @@ use App\Services\Organisasi\UnitService;
 use App\Services\Penjadwalan\JadwalService;
 use App\Services\Penjadwalan\JadwalUnitService;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 class JadwalUnitController extends MasterDataController
 {
@@ -43,7 +41,7 @@ class JadwalUnitController extends MasterDataController
             ],
             'form' => [
                 ['nama' => 'id_jadwal', 'label' => 'Jadwal', 'tipe' => 'select-ajax', 'sumber' => 'penjadwalan.jadwal.opsi', 'wajib' => true],
-                ['nama' => 'id_unit', 'label' => 'Unit', 'tipe' => 'select-ajax', 'sumber' => 'penjadwalan.jadwal-unit.opsi-unit', 'wajib' => true],
+                ['nama' => 'id_unit', 'label' => 'Unit', 'tipe' => 'select-ajax', 'sumber' => 'pengaturan.perangkat-daerah.pilihan', 'wajib' => true],
                 ['nama' => 'waktu_selesai_override', 'label' => 'Batas waktu baru', 'tipe' => 'waktu', 'wajib' => true],
                 ['nama' => 'alasan', 'label' => 'Alasan', 'tipe' => 'textarea', 'wajib' => true],
             ],
@@ -67,11 +65,5 @@ class JadwalUnitController extends MasterDataController
             'id_jadwal' => app(JadwalService::class)->label($model->jadwal),
             'id_unit' => app(UnitService::class)->label($model->unit),
         ];
-    }
-
-    /** Pilihan unit (dipindah ke halaman Perangkat Daerah pada langkah 7d). */
-    public function opsiUnit(Request $request): JsonResponse
-    {
-        return response()->json(['results' => app(UnitService::class)->opsi((string) $request->input('q', ''))]);
     }
 }

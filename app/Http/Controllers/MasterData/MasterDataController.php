@@ -42,7 +42,7 @@ abstract class MasterDataController extends Controller
      * form[] & filter[] {nama, label, tipe: text|textarea|number|uang|tahun|select|select-ajax|select-ajax-multi|switch,
      *   wajib?, opsi?: [nilai => teks], sumber?: nama route opsi, param?: [kunci filter => nama field],
      *   filter_tetap?: [kunci filter => nilai] (dikirim ke route opsi), hanya_saat_ubah?: bool,
-     *   tipe tambahan: tanggal | waktu (datetime) | file (unggah; form dikirim multipart),
+     *   tipe tambahan: tanggal | waktu (datetime) | file (unggah; form dikirim multipart) | password,
      *   lebar?: 1-12, bantuan?, bawaan?, kunci_saat_ubah?}, ukuran_modal?
      */
     abstract protected function tampilan(): array;

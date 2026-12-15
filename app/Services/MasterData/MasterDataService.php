@@ -79,11 +79,20 @@ abstract class MasterDataService
     public function hapusBanyak(array $ids): int
     {
         return DB::transaction(function () use ($ids) {
-            $models = $this->model()::query()->whereKey($ids)->get();
+            $models = $this->queryHapus()->whereKey($ids)->get();
             $models->each(fn (Model $m) => $this->hapusSatu($m));
 
             return $models->count();
         });
+    }
+
+    /**
+     * Baris yang boleh dihapus lewat hapus banyak. Default: semua baris tabel; service yang membatasi
+     * cari() per TA / cakupan unit meng-override ini dengan query() agar id di luar cakupan diabaikan.
+     */
+    protected function queryHapus(): Builder
+    {
+        return $this->model()::query();
     }
 
     /** @return Collection<int, array{id: mixed, text: string}> */

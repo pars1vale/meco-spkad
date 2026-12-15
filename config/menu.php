@@ -108,8 +108,8 @@ return [
         ['judul' => 'Pegawai', 'route' => 'pengaturan.pegawai.index', 'permission' => 'pegawai.view'],
         ['judul' => 'Pejabat Pengelola Keuangan', 'route' => 'pengaturan.pejabat.index', 'permission' => 'pejabat.view'],
         ['judul' => 'Penomoran Dokumen', 'route' => 'pengaturan.penomoran.index', 'permission' => 'penomoran.view'],
-        ['judul' => 'Manajemen User', 'route' => 'user-roles.index', 'permission' => 'user.view'],
-        ['judul' => 'Role & Permission', 'route' => 'roles.index', 'permission' => 'role.view'],
+        ['judul' => 'Manajemen User', 'route' => 'pengaturan.user.index', 'permission' => 'user.view'],
+        ['judul' => 'Role & Permission', 'route' => 'pengaturan.role.index', 'permission' => 'role.view'],
     ]],
 
 ];

@@ -21,8 +21,6 @@ Route::prefix('penjadwalan')->group(function () {
         ->middleware('permission:jadwal.set-dpa-aktif')->name('penjadwalan.jadwal.dpa-aktif');
 
     Route::masterData('jadwal-unit', JadwalUnitController::class, 'penjadwalan.jadwal-unit', JadwalUnitController::IZIN);
-    Route::get('jadwal-unit/opsi-unit', [JadwalUnitController::class, 'opsiUnit'])
-        ->middleware('permission:jadwal.perpanjangan-unit')->name('penjadwalan.jadwal-unit.opsi-unit');
 
     Route::masterData('dokumen-penetapan', DokumenPenetapanController::class, 'penjadwalan.dokumen-penetapan', DokumenPenetapanController::IZIN);
     Route::get('dokumen-penetapan/{id}/unduh', [DokumenPenetapanController::class, 'unduh'])->whereNumber('id')

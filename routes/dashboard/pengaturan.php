@@ -1,40 +1,32 @@
 <?php
 
-use App\Http\Controllers\Pengaturan\Profil\PerangkatDaerah\DataUnitController;
-use App\Http\Controllers\RoleController;
+use App\Http\Controllers\Pengaturan\PegawaiController;
+use App\Http\Controllers\Pengaturan\PejabatController;
+use App\Http\Controllers\Pengaturan\PenomoranController;
+use App\Http\Controllers\Pengaturan\PerangkatDaerahController;
+use App\Http\Controllers\Pengaturan\RoleController;
+use App\Http\Controllers\Pengaturan\UserController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware('auth')->prefix('pengaturan')->group(function () {
+// Permission: unit.*, pegawai.*, pejabat.*, penomoran.*, user.*, role.* (docs/RENCANA_MENU_FITUR_ROLE.md §4.10)
+Route::prefix('pengaturan')->group(function () {
+    // pilihan unit untuk form modul lain: cukup login, hasil dibatasi cakupan unit user
+    Route::get('perangkat-daerah/pilihan', [PerangkatDaerahController::class, 'pilihan'])->name('pengaturan.perangkat-daerah.pilihan');
+    Route::masterData('perangkat-daerah', PerangkatDaerahController::class, 'pengaturan.perangkat-daerah', 'unit');
 
-    // Perangkat Daerah
-    Route::get('/perangkat-daerah', [DataUnitController::class, 'index'])->name('pengaturan.perangkat-daerah.index');
-    Route::post('/perangkat-daerah', [DataUnitController::class, 'store'])->name('perangkat-daerah.store');
-    Route::post('/unit-skpd', [DataUnitController::class, 'unitskpdstore'])->name('unit-skpd.store');
-    Route::get('/perangkat-daerah/{id}/edit', [DataUnitController::class, 'edit'])->name('perangkat-daerah.edit');
-    Route::put('/perangkat-daerah/{id}', [DataUnitController::class, 'update'])->name('perangkat-daerah.update');
-    Route::delete('/perangkat-daerah/{id}', [DataUnitController::class, 'destroy'])->name('perangkat-daerah.destroy');
-    Route::post('/perangkat-daerah/bulk-delete', [DataUnitController::class, 'bulkDelete'])->name('perangkat-daerah.bulk-delete');
+    Route::masterData('pegawai', PegawaiController::class, 'pengaturan.pegawai', 'pegawai');
+    Route::masterData('pejabat', PejabatController::class, 'pengaturan.pejabat', PejabatController::IZIN);
+    Route::masterData('penomoran', PenomoranController::class, 'pengaturan.penomoran', PenomoranController::IZIN);
 
-    // Role & Permission
-    Route::prefix('akses')->name('pengaturan.akses.')->group(function () {
-        Route::get('/role', [RoleController::class, 'index'])
-            ->middleware('permission:role.view')
-            ->name('role.index');
+    Route::masterData('user', UserController::class, 'pengaturan.user', 'user');
+    Route::middleware('permission:user.view')->group(function () {
+        Route::get('user/opsi-pegawai', [UserController::class, 'opsiPegawai'])->name('pengaturan.user.opsi-pegawai');
+        Route::get('user/opsi-role', [UserController::class, 'opsiRole'])->name('pengaturan.user.opsi-role');
+    });
 
-        Route::post('/role', [RoleController::class, 'store'])
-            ->middleware('permission:role.create')
-            ->name('role.store');
-
-        Route::get('/role/{role}/edit', [RoleController::class, 'edit'])
-            ->middleware('permission:role.edit')
-            ->name('role.edit');
-
-        Route::put('/role/{role}', [RoleController::class, 'update'])
-            ->middleware('permission:role.edit')
-            ->name('role.update');
-
-        Route::delete('/role/{role}', [RoleController::class, 'destroy'])
-            ->middleware('permission:role.delete')
-            ->name('role.destroy');
+    Route::masterData('role', RoleController::class, 'pengaturan.role', 'role');
+    Route::middleware('permission:role.edit')->group(function () {
+        Route::get('role/{id}/permission', [RoleController::class, 'permission'])->whereNumber('id')->name('pengaturan.role.permission');
+        Route::put('role/{id}/permission', [RoleController::class, 'simpanPermission'])->whereNumber('id')->name('pengaturan.role.permission.simpan');
     });
 });

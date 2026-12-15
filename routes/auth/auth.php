@@ -3,7 +3,6 @@
 // use App\Http\Controllers\Auth\ConfirmPasswordController;
 // use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\LoginController;
-use App\Http\Controllers\Auth\RegisterController;
 // use App\Http\Controllers\Auth\ResetPasswordController;
 use App\Http\Controllers\TahunAnggaranController;
 use Illuminate\Support\Facades\Route;
@@ -16,10 +15,7 @@ Route::group(['namespace' => 'App\Http\Controllers\Auth'], function () {
         Route::get('/logout', 'logout')->name('logout');
     });
 
-    Route::controller(RegisterController::class)->group(function () {
-        Route::get('/register', 'register')->name('register');
-        Route::post('/register', 'storeUser')->name('storeUser');
-    });
+    // Registrasi mandiri ditiadakan: akun dibuat lewat Pengaturan › Manajemen User.
 
     // Route::controller(ForgotPasswordController::class)->group(function () {
     //     Route::get('forget-password', 'getEmail')->name('forget-password');
