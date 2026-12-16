@@ -311,6 +311,7 @@
       try {
         const res = await kirim(this.dataset.url, 'POST', {});
         toastr.success(res.message, 'BERHASIL');
+        if (this.dataset.muatUlang) { setTimeout(() => window.location.reload(), 700); return; }
         dt.ajax.reload(null, false);
       } catch (e) {
         toastr.error(e.message, 'GAGAL');

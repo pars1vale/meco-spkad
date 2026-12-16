@@ -7,8 +7,8 @@
 
 @php
   $langkah = ['ajukan' => 'Diajukan', 'verifikasi' => 'Diverifikasi TAPD', 'validasi' => 'Divalidasi', 'tolak' => 'Ditolak',
-    'tetapkan' => 'Ditetapkan', 'kunci' => 'Dikunci', 'kembalikan' => 'Dikembalikan', 'batal' => 'Dibatalkan'];
-  $status = \App\Services\Penganggaran\RenjaService::STATUS;
+    'tetapkan' => 'Ditetapkan', 'kunci' => 'Dikunci', 'kembalikan' => 'Dikembalikan', 'batal' => 'Dibatalkan', 'sahkan' => 'Disahkan BUD'];
+  $status = \App\Services\Penganggaran\RenjaService::STATUS + \App\Services\Dpa\DpaService::STATUS;
   $merah = ['tolak', 'kembalikan', 'batal'];
 @endphp
 

@@ -18,6 +18,7 @@ Route::group(['middleware' => ['auth', 'tahun.anggaran']], function () {
     require __DIR__ . '/dashboard/referensi.php';
     require __DIR__ . '/dashboard/rkpd.php';
     require __DIR__ . '/dashboard/penganggaran.php';
+    require __DIR__ . '/dashboard/dpa.php';
     require __DIR__ . '/dashboard/standarharga.php';
     require __DIR__ . '/dashboard/penjadwalan.php';
     require __DIR__ . '/dashboard/pengaturan.php';

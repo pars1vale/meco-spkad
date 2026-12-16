@@ -44,8 +44,10 @@ abstract class MasterDataController extends Controller
      *   filter_tetap?: [kunci filter => nilai] (dikirim ke route opsi), hanya_saat_ubah?: bool,
      *   tipe tambahan: tanggal | waktu (datetime) | file (unggah; form dikirim multipart) | password,
      *   lebar?: 1-12, bantuan?, bawaan?, kunci_saat_ubah?}, ukuran_modal?,
-     * tombol? [{label, ikon?, url, konfirmasi?}] (tombol toolbar → POST url; sertakan hanya bila user berhak),
+     * tombol? [{label, ikon?, url, konfirmasi?, muat_ulang?}] (tombol toolbar → POST url, lalu tabel dimuat ulang atau seluruh halaman
+     *   bila muat_ulang; sertakan hanya bila user berhak),
      * baca_saja? (tanpa tambah/ubah/hapus; cukup route index & data)
+     * sebelum? {view, data?} (partial Blade yang dirender di atas kartu tabel, mis. ringkasan)
      */
     abstract protected function tampilan(): array;
 

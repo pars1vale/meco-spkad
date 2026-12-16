@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\DB;
  * Status: draft → aktif (buka) → ditutup (tutup) ↔ aktif (buka kembali) → dikunci (kunci, final).
  *  - hanya SATU jadwal berstatus aktif per tahun (input penganggaran selalu masuk ke jadwal aktif)
  *  - jadwal dikunci tidak dapat diubah; jadwal hanya dapat dihapus selagi draft dan belum dipakai
- *  - DPA aktif (is_dpa_aktif) hanya satu per tahun, hanya untuk jadwal dikunci; dipakai penatausahaan
+ *  - DPA aktif (is_dpa_aktif) hanya satu per tahun, hanya untuk jadwal dikunci yang semua DPA-nya sudah disahkan BUD; dipakai penatausahaan
  *  - allow_* saat dibuat diisi dari default tahap
  *
  * bolehInput() adalah gerbang input penganggaran (langkah 8): status aktif, dalam rentang waktu
@@ -143,6 +143,15 @@ class JadwalService extends MasterDataService
 
             if ($jadwal->status !== 'dikunci') {
                 throw new AturanBisnisException('Hanya jadwal yang sudah dikunci (anggaran ditetapkan) yang dapat dijadikan DPA aktif.');
+            }
+
+            // langkah 9: penatausahaan hanya memakai DPA yang sah
+            $dpa = DB::table('dpa')->where('id_jadwal', $jadwal->id)->whereNull('deleted_at');
+            if (! $dpa->clone()->exists()) {
+                throw new AturanBisnisException('DPA jadwal ini belum dibentuk. Bentuk DPA di menu DPA → Daftar DPA.');
+            }
+            if ($n = $dpa->clone()->whereNotIn('status', ['disahkan_bud', 'dikunci'])->count()) {
+                throw new AturanBisnisException("Masih ada $n DPA pada jadwal ini yang belum disahkan BUD.");
             }
 
             Jadwal::query()->where('tahun_anggaran', $jadwal->tahun_anggaran)->whereKeyNot($jadwal->id)

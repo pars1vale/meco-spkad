@@ -7,6 +7,9 @@
 
   <div id="kt_app_content" class="app-content flex-column-fluid">
     <div id="kt_app_content_container" class="app-container container-fluid">
+      @isset($t['sebelum'])
+        @include($t['sebelum']['view'], $t['sebelum']['data'] ?? [])
+      @endisset
       <div class="card">
         <div class="card-header border-0 pt-6">
           <div class="card-title flex-wrap">
@@ -25,7 +28,7 @@
             <div class="d-flex justify-content-end" id="md_toolbar_dasar">
               @foreach ($t['tombol'] ?? [] as $b)
                 <button type="button" class="btn btn-light-primary me-3" data-md-tombol data-url="{{ $b['url'] }}"
-                  data-label="{{ $b['label'] }}" data-konfirmasi="{{ $b['konfirmasi'] ?? '' }}">
+                  data-label="{{ $b['label'] }}" data-konfirmasi="{{ $b['konfirmasi'] ?? '' }}" @if ($b['muat_ulang'] ?? false) data-muat-ulang="1" @endif>
                   <i class="ki-outline {{ $b['ikon'] ?? 'ki-setting-2' }} fs-2"></i> {{ $b['label'] }}
                 </button>
               @endforeach

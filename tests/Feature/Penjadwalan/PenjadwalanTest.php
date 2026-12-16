@@ -119,6 +119,16 @@ class PenjadwalanTest extends TestCase
 
         Jadwal::whereIn('id', [$a, $b])->get()->each(fn ($j) => $j->forceFill(['status' => 'dikunci'])->save());
 
+        // langkah 9: DPA jadwal wajib sudah dibentuk dan disahkan BUD
+        $this->kirim('POST', "/penjadwalan/jadwal/$a/dpa-aktif", [], $this->bud)
+            ->assertUnprocessable()->assertJsonPath('message', 'DPA jadwal ini belum dibentuk. Bentuk DPA di menu DPA → Daftar DPA.');
+        foreach ([$a, $b] as $j) {
+            DB::table('dpa')->insert(['id_jadwal' => $j, 'tahun_anggaran' => 2026, 'id_unit' => $this->unit, 'jenis' => 'pendapatan', 'status' => 'draft']);
+        }
+        $this->kirim('POST', "/penjadwalan/jadwal/$a/dpa-aktif", [], $this->bud)
+            ->assertUnprocessable()->assertJsonPath('message', 'Masih ada 1 DPA pada jadwal ini yang belum disahkan BUD.');
+        DB::table('dpa')->update(['status' => 'disahkan_bud']);
+
         $this->kirim('POST', "/penjadwalan/jadwal/$a/dpa-aktif", [], $this->bud)->assertOk();
         $this->kirim('POST', "/penjadwalan/jadwal/$b/dpa-aktif", [], $this->bud)->assertOk();
 
