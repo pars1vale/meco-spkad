@@ -45,7 +45,7 @@ return [
 
     ['judul' => 'SPD', 'ikon' => 'ki-file-sheet', 'anak' => [
         ['judul' => 'Kebijakan SPD', 'route' => 'spd.kebijakan.index', 'permission' => 'kebijakan-spd.view'],
-        ['judul' => 'Daftar SPD', 'route' => 'spd.index', 'permission' => 'spd.view', 'aktif' => ['spd.index', 'spd.create', 'spd.show', 'spd.edit']],
+        ['judul' => 'Daftar SPD', 'route' => 'spd.index', 'permission' => 'spd.view', 'aktif' => ['spd.index', 'spd.rincian']],
         ['judul' => 'Otorisasi SPD', 'route' => 'spd.otorisasi.index', 'permission' => 'spd.otorisasi'],
     ]],
 
