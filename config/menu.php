@@ -61,7 +61,9 @@ return [
         ['judul' => 'Kontrak', 'route' => 'penatausahaan.kontrak.index', 'permission' => 'kontrak.view'],
         ['judul' => 'Rekening SKPD', 'route' => 'penatausahaan.rekening-skpd.index', 'permission' => 'rekening-skpd.view'],
         ['judul' => 'Besaran UP', 'route' => 'penatausahaan.besaran-up.index', 'permission' => 'besaran-up.view'],
-        ['judul' => 'Bank & RKUD', 'route' => 'penatausahaan.kas-daerah.index', 'permission' => 'kas-daerah.view'],
+        ['judul' => 'Bank', 'route' => 'penatausahaan.kas-daerah.bank.index', 'permission' => 'kas-daerah.view'],
+        ['judul' => 'Jenis RKUD', 'route' => 'penatausahaan.kas-daerah.jenis-rkud.index', 'permission' => 'kas-daerah.view'],
+        ['judul' => 'Rekening Kas Umum Daerah', 'route' => 'penatausahaan.kas-daerah.rkud.index', 'permission' => 'kas-daerah.view'],
     ]],
 
     ['judul' => 'Monitoring & Laporan', 'ikon' => 'ki-chart-line-up', 'anak' => [
