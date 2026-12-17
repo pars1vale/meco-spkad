@@ -199,6 +199,18 @@
     $el.prop('disabled', idUbah !== null && f.kunci_saat_ubah);
   }
 
+  // field bertampil_bila: tampil hanya bila field acuannya bernilai salah satu dari daftar
+  function aturTampil() {
+    cfg.form.forEach((f) => {
+      if (!f.tampil_bila) return;
+      const cocok = Object.entries(f.tampil_bila).every(([acuan, daftar]) => {
+        const v = $form.find(`[name="${acuan}"]`).not('[type=hidden]').val();
+        return daftar.map(String).includes(String(v ?? ''));
+      });
+      $form.find(`[data-field="${f.nama}"]`).toggleClass('d-none', !cocok).attr('data-tersembunyi', cocok ? null : '1');
+    });
+  }
+
   function bukaModal(judul, data = {}, teks = {}) {
     bersihkanGalat();
     $('#md_modal_judul').text(judul);
@@ -207,6 +219,7 @@
       const nilai = f.nama in data ? data[f.nama] : $el.data('bawaan');
       isiField(f, nilai, teks[f.nama]);
     });
+    aturTampil();
     modal.show();
   }
 
@@ -216,6 +229,7 @@
     cfg.form.forEach((f) => {
       const $el = $form.find(`[name="${f.nama}"]`).not('[type=hidden]');
       if ($el.prop('disabled') || (f.hanya_saat_ubah && idUbah === null)) return;
+      if ($form.find(`[data-field="${f.nama}"]`).attr('data-tersembunyi')) return;
       if (f.tipe === 'file') {
         if ($el[0].files.length) data[f.nama] = $el[0].files[0];
         return;
@@ -239,6 +253,7 @@
   function initForm() {
     if (!modal) return;
     initSelect($form);
+    $form.on('change', 'select, input', aturTampil);
 
     $('#md_tambah').on('click', () => { idUbah = null; bukaModal(`Tambah ${cfg.judul}`); });
 

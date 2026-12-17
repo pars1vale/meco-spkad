@@ -9,6 +9,8 @@ use App\Http\Controllers\Penatausahaan\PihakKetigaController;
 use App\Http\Controllers\Penatausahaan\RekeningSkpdController;
 use App\Http\Controllers\Penatausahaan\RkudController;
 use App\Http\Controllers\Penatausahaan\SisaPaguController;
+use App\Http\Controllers\Penatausahaan\SppController;
+use App\Http\Controllers\Penatausahaan\VerifikasiSppController;
 use Illuminate\Support\Facades\Route;
 
 // Langkah 11 Data Penatausahaan (docs/RENCANA_MENU_FITUR_ROLE.md §4.6).
@@ -36,4 +38,20 @@ Route::prefix('penatausahaan')->group(function () {
     // 12a Sisa pagu per rincian DPA aktif (modal F03; dipakai SPP, SPJ, monitoring F15)
     Route::get('sisa-pagu/rincian', [SisaPaguController::class, 'rincian'])
         ->middleware('permission:spp.create|spp.edit|spj.create|spj.edit|monitoring-pagu.view')->name('penatausahaan.sisa-pagu.rincian');
+
+    // 12b SPP (F01–F04). Permission tiap aksi alur dicek lagi DokumenWorkflowService.
+    Route::prefix('spp/verifikasi')->controller(VerifikasiSppController::class)->middleware('permission:spp.verifikasi')->group(function () {
+        Route::get('/', 'index')->name('penatausahaan.spp.verifikasi.index');
+        Route::get('data', 'data')->name('penatausahaan.spp.verifikasi.data');
+    });
+    Route::prefix('spp')->controller(SppController::class)->group(function () {
+        Route::get('opsi-spd', 'opsiSpd')->middleware('permission:spp.create|spp.edit')->name('penatausahaan.spp.opsi-spd');
+        Route::get('opsi-spj', 'opsiSpj')->middleware('permission:spp.create|spp.edit')->name('penatausahaan.spp.opsi-spj');
+        Route::get('{id}/rincian', 'rincian')->whereNumber('id')->middleware('permission:spp.view')->name('penatausahaan.spp.rincian');
+        Route::put('{id}/rincian', 'simpanRincian')->whereNumber('id')->middleware('permission:spp.edit')->name('penatausahaan.spp.rincian.simpan');
+        Route::put('{id}/potongan', 'simpanPotongan')->whereNumber('id')->middleware('permission:spp.edit')->name('penatausahaan.spp.potongan.simpan');
+        Route::post('{id}/aksi/{aksi}', 'aksi')->whereNumber('id')->where('aksi', 'ajukan|verifikasi|setujui|tolak|batal')
+            ->middleware('permission:spp.ajukan|spp.verifikasi|spp.batal')->name('penatausahaan.spp.aksi');
+    });
+    Route::masterData('spp', SppController::class, 'penatausahaan.spp', 'spp');
 });

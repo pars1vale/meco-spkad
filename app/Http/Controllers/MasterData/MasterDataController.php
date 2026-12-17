@@ -43,7 +43,8 @@ abstract class MasterDataController extends Controller
      *   wajib?, opsi?: [nilai => teks], sumber?: nama route opsi, param?: [kunci filter => nama field],
      *   filter_tetap?: [kunci filter => nilai] (dikirim ke route opsi), hanya_saat_ubah?: bool,
      *   tipe tambahan: tanggal | waktu (datetime) | file (unggah; form dikirim multipart) | password,
-     *   lebar?: 1-12, bantuan?, bawaan?, kunci_saat_ubah?}, ukuran_modal?,
+     *   lebar?: 1-12, bantuan?, bawaan?, kunci_saat_ubah?,
+     *   tampil_bila?: [nama field lain => [nilai, ...]] (field disembunyikan & tidak dikirim bila nilai field itu tidak cocok)}, ukuran_modal?,
      * tombol? [{label, ikon?, url, konfirmasi?, muat_ulang?}] (tombol toolbar → POST url, lalu tabel dimuat ulang atau seluruh halaman
      *   bila muat_ulang; sertakan hanya bila user berhak),
      * baca_saja? (tanpa tambah/ubah/hapus; cukup route index & data)
@@ -139,7 +140,7 @@ abstract class MasterDataController extends Controller
                 'kolom' => $t['kolom'],
                 'form' => collect($t['form'])->map(fn ($f) => [
                     'nama' => $f['nama'], 'tipe' => $f['tipe'], 'kunci_saat_ubah' => $f['kunci_saat_ubah'] ?? false,
-                    'hanya_saat_ubah' => $f['hanya_saat_ubah'] ?? false,
+                    'hanya_saat_ubah' => $f['hanya_saat_ubah'] ?? false, 'tampil_bila' => $f['tampil_bila'] ?? null,
                 ])->values(),
                 'aksi' => $t['aksi'] ?? (object) [],
                 'izin' => $izin,

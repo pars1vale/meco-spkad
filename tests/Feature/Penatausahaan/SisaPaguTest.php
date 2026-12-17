@@ -2,51 +2,27 @@
 
 namespace Tests\Feature\Penatausahaan;
 
-use App\Models\Spd\KebijakanSpd;
-use App\Models\Spd\PenerbitanSpd;
-use App\Models\Spd\PeriodeSpd;
 use App\Models\User;
 use App\Services\Penatausahaan\SisaPaguService;
 use Illuminate\Support\Facades\DB;
-use Tests\Feature\Dpa\DpaTestCase;
 
 /**
  * Langkah 12a: posisi pagu per rincian DPA aktif (pagu, realisasi LS/SPJ, outstanding, sisa, posisi SPD) dan modal F03.
  * Fixture: satu rincian DPA unit A, sub kegiatan 0001, pagu Rp 999.000.
  */
-class SisaPaguTest extends DpaTestCase
+class SisaPaguTest extends PenatausahaanTestCase
 {
     private User $bendaharaA;
-
-    private int $dpaRincian;
-
-    private int $pihak;
-
-    private int $rkud;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->bendaharaA = $this->userUnit('bendahara-pengeluaran', $this->unitA);
-        $this->pihak = DB::table('pihak_ketiga')->insertGetId(['jenis' => 'rekanan', 'nama' => 'CV Maju', 'active' => true]);
-        $bank = DB::table('bank')->insertGetId(['kode_bank' => '002', 'nama_bank' => 'Bank Papua']);
-        $jenis = DB::table('jenis_rkud')->insertGetId(['kode_jenis_rkud' => 'UTAMA', 'nama_jenis_rkud' => 'RKUD Utama']);
-        $this->rkud = DB::table('rkud')->insertGetId(['id_jenis_rkud' => $jenis, 'id_bank' => $bank, 'nama_rekening' => 'Kas Daerah', 'nomor_rekening' => '1']);
     }
 
-    /** DPA aktif + kebijakan Triwulan/Per Sub Kegiatan + SPD sah Rp 500.000 (dan SPD draft yang tidak dihitung). */
     private function siap(): void
     {
-        $this->dpaAktif();
-        $this->dpaRincian = (int) DB::table('dpa_rincian')->whereNotNull('id_rincian_asal')->value('id');
-        $k = KebijakanSpd::query()->create(['tahun_anggaran' => self::TAHUN, 'id_periode_spd' => PeriodeSpd::where('nama_periode_spd', 'Triwulan')->value('id'),
-            'id_penerbitan_spd' => PenerbitanSpd::where('nama_penerbitan_spd', 'Per Sub Kegiatan')->value('id')]);
-        foreach (['diotorisasi_bud' => 500000, 'draft' => 100000] as $status => $nilai) {
-            $spd = DB::table('spd')->insertGetId(['id_jadwal' => $this->jadwal, 'tahun_anggaran' => self::TAHUN, 'id_kebijakan_spd' => $k->id, 'id_unit' => $this->unitA,
-                'tanggal_dibuat' => '2026-01-02', 'bulan_terbit' => 1, 'jenis_periode' => 'triwulan', 'urutan_periode' => 1, 'periode_bulan_awal' => 1,
-                'periode_bulan_akhir' => 3, 'status' => $status, 'tanggal_otorisasi' => $status === 'draft' ? null : '2026-01-05']);
-            DB::table('spd_rincian')->insert(['id_spd' => $spd, 'level' => 'sub_kegiatan', 'id_program' => null, 'id_sub_keg_bl' => $this->id, 'nilai' => $nilai]);
-        }
+        $this->siapSpd();
     }
 
     private function spp(string $jenis, int $nilai, string $status = 'draft', string $tanggal = '2026-02-01'): int

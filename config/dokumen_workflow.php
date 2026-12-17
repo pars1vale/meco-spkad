@@ -78,7 +78,7 @@ return [
             'setujui' => ['dari' => ['diverifikasi_ppk'], 'ke' => 'disetujui', 'permission' => 'spp.verifikasi', 'pisah_tugas' => true, 'nomor' => ['simpan', 'ajukan', 'otorisasi', 'terbit']],
             'tolak' => ['dari' => ['diajukan', 'diverifikasi_ppk'], 'ke' => 'ditolak', 'permission' => 'spp.verifikasi', 'alasan' => true, 'pisah_tugas' => true],
             // SPP disetujui yang sudah punya SPM tidak boleh dibatalkan: dicek SppService lewat parameter $cek
-            'batal' => ['dari' => ['draft', 'diajukan', 'disetujui'], 'ke' => 'dibatalkan', 'permission' => 'spp.batal', 'alasan' => true],
+            'batal' => ['dari' => ['draft', 'diajukan', 'diverifikasi_ppk', 'ditolak', 'disetujui'], 'ke' => 'dibatalkan', 'permission' => 'spp.batal', 'alasan' => true],
         ],
     ],
 
