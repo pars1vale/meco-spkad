@@ -8,6 +8,7 @@ use App\Http\Controllers\Penatausahaan\KontrakController;
 use App\Http\Controllers\Penatausahaan\PihakKetigaController;
 use App\Http\Controllers\Penatausahaan\RekeningSkpdController;
 use App\Http\Controllers\Penatausahaan\RkudController;
+use App\Http\Controllers\Penatausahaan\SisaPaguController;
 use Illuminate\Support\Facades\Route;
 
 // Langkah 11 Data Penatausahaan (docs/RENCANA_MENU_FITUR_ROLE.md §4.6).
@@ -31,4 +32,8 @@ Route::prefix('penatausahaan')->group(function () {
     Route::masterData('pihak-ketiga', PihakKetigaController::class, 'penatausahaan.pihak-ketiga', 'pihak-ketiga');
     Route::get('kontrak/sub-kegiatan', [KontrakController::class, 'subKegiatan'])->middleware('permission:kontrak.view')->name('penatausahaan.kontrak.sub-kegiatan');
     Route::masterData('kontrak', KontrakController::class, 'penatausahaan.kontrak', 'kontrak');
+
+    // 12a Sisa pagu per rincian DPA aktif (modal F03; dipakai SPP, SPJ, monitoring F15)
+    Route::get('sisa-pagu/rincian', [SisaPaguController::class, 'rincian'])
+        ->middleware('permission:spp.create|spp.edit|spj.create|spj.edit|monitoring-pagu.view')->name('penatausahaan.sisa-pagu.rincian');
 });

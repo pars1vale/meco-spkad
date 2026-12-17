@@ -353,7 +353,8 @@ class SpdService extends MasterDataService
         return $hasil;
     }
 
-    private static function kunci(string $level, object $r): string
+    /** Kunci baris SPD pada level kebijakan dari baris DPA (id_unit, id_sub_kegiatan, id_akun, id_program, id_kegiatan). Dipakai juga SisaPaguService. */
+    public static function kunci(string $level, object $r): string
     {
         return match ($level) {
             'unit' => 'u',
@@ -365,7 +366,7 @@ class SpdService extends MasterDataService
     }
 
     /** Kunci baris dari spd_rincian (dengan s_unit, s_sub dari sub_keg_bl rujukan). */
-    private static function kunciRincian(string $level, object $r, int $idUnit): string
+    public static function kunciRincian(string $level, object $r, int $idUnit): string
     {
         return match ($level) {
             'unit' => 'u',
