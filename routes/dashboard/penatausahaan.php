@@ -9,6 +9,7 @@ use App\Http\Controllers\Penatausahaan\PihakKetigaController;
 use App\Http\Controllers\Penatausahaan\RekeningSkpdController;
 use App\Http\Controllers\Penatausahaan\RkudController;
 use App\Http\Controllers\Penatausahaan\SisaPaguController;
+use App\Http\Controllers\Penatausahaan\SpmController;
 use App\Http\Controllers\Penatausahaan\SppController;
 use App\Http\Controllers\Penatausahaan\VerifikasiSppController;
 use Illuminate\Support\Facades\Route;
@@ -54,4 +55,13 @@ Route::prefix('penatausahaan')->group(function () {
             ->middleware('permission:spp.ajukan|spp.verifikasi|spp.batal')->name('penatausahaan.spp.aksi');
     });
     Route::masterData('spp', SppController::class, 'penatausahaan.spp', 'spp');
+
+    // 12c SPM (F05–F06): PPK-SKPD menyiapkan, PA/KPA kirim ke BUD / kembalikan, batal. Permission aksi dicek lagi DokumenWorkflowService.
+    Route::prefix('spm')->controller(SpmController::class)->group(function () {
+        Route::get('opsi-spp', 'opsiSpp')->middleware('permission:spm.create')->name('penatausahaan.spm.opsi-spp');
+        Route::get('{id}/rincian', 'rincian')->whereNumber('id')->middleware('permission:spm.view')->name('penatausahaan.spm.rincian');
+        Route::post('{id}/aksi/{aksi}', 'aksi')->whereNumber('id')->where('aksi', 'kirim-bud|kembalikan|batal')
+            ->middleware('permission:spm.kirim-bud|spm.kembalikan|spm.batal')->name('penatausahaan.spm.aksi');
+    });
+    Route::masterData('spm', SpmController::class, 'penatausahaan.spm', ['view' => 'spm.view', 'create' => 'spm.create', 'edit' => 'spm.edit', 'delete' => 'spm.edit']);
 });

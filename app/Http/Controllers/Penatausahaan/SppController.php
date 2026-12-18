@@ -149,7 +149,7 @@ class SppController extends MasterDataController
         $svc = $this->spp();
         /** @var Spp $m */
         $m = $svc->cari($id);
-        $m->load(['rincian', 'potongan', 'spd', 'spj', 'kontrak', 'rekeningSkpd.bank', 'approvalLogs.pegawai.pegawaiProfil']);
+        $m->load(['rincian', 'potongan', 'spd', 'spj', 'kontrak', 'rekeningSkpd.bank', 'spmAktif', 'approvalLogs.pegawai.pegawaiProfil']);
         $posisi = app(SisaPaguService::class)->rincian($m->id_unit, ['tahun' => $m->tahun_anggaran, 'kecuali_spp' => $m->id]);
         $boleh = in_array($m->status, ['draft', 'ditolak'], true) && auth()->user()->can('spp.edit');
 

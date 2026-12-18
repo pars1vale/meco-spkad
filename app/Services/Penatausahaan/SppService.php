@@ -305,7 +305,7 @@ class SppService extends MasterDataService
                 $kata = ['ajukan' => 'diajukan', 'verifikasi' => 'diverifikasi', 'setujui' => 'disetujui'][$aksi];
                 throw new AturanBisnisException("SPP belum dapat $kata: ".$masalah[0]);
             }
-            if ($aksi === 'batal' && $d->spm()->where('status', '!=', 'dibatalkan')->exists()) {
+            if ($aksi === 'batal' && $d->spmAktif()->exists()) {
                 throw new AturanBisnisException('SPP sudah dibuatkan SPM; batalkan SPM-nya terlebih dahulu.');
             }
         });

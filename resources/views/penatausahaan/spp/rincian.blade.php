@@ -26,6 +26,9 @@
                 Tanggal {{ $m->tanggal_spp->format('d-m-Y') }} · SPD acuan {{ $m->spd?->nomor_spd ?? '—' }}
                 @if ($m->spj) · SPJ {{ $m->spj->nomor_spj ?: '#'.$m->spj->id }} @endif
                 @if ($m->kontrak) · Kontrak {{ $m->kontrak->nomor_kontrak }} @endif
+                @if ($m->spmAktif)
+                  · SPM @can('spm.view')<a href="{{ route('penatausahaan.spm.rincian', $m->spmAktif->id) }}" id="spp_spm">{{ $m->spmAktif->nomor_spm ?: 'draft #'.$m->spmAktif->id }}</a>@else{{ $m->spmAktif->nomor_spm ?: 'draft' }}@endcan
+                @endif
               </div>
               <div class="fs-7 text-muted">
                 @if ($ls) Penerima: <strong>{{ $m->pihakKetiga?->nama }}</strong>

@@ -87,8 +87,15 @@ class Spp extends Model
         return $this->hasMany(\App\Models\Penatausahaan\SppPotongan::class, 'id_spp');
     }
 
-    public function spm(): HasOne
+    /** Semua SPM atas SPP ini, termasuk yang dibatalkan (langkah 12c: SPP boleh dibuatkan SPM baru setelah SPM-nya dibatalkan). */
+    public function spm(): HasMany
     {
-        return $this->hasOne(\App\Models\Penatausahaan\Spm::class, 'id_spp');
+        return $this->hasMany(\App\Models\Penatausahaan\Spm::class, 'id_spp');
+    }
+
+    /** SPM yang belum dibatalkan (paling banyak satu, dijaga SpmService). */
+    public function spmAktif(): HasOne
+    {
+        return $this->hasOne(\App\Models\Penatausahaan\Spm::class, 'id_spp')->where('status', '!=', 'dibatalkan');
     }
 }

@@ -52,7 +52,7 @@ return [
     ['judul' => 'Penatausahaan Pengeluaran', 'ikon' => 'ki-wallet', 'anak' => [
         ['judul' => 'SPP', 'route' => 'penatausahaan.spp.index', 'permission' => 'spp.view', 'aktif' => ['penatausahaan.spp.index', 'penatausahaan.spp.rincian']],
         ['judul' => 'Verifikasi SPP', 'route' => 'penatausahaan.spp.verifikasi.index', 'permission' => 'spp.verifikasi'],
-        ['judul' => 'SPM', 'route' => 'penatausahaan.spm.index', 'permission' => 'spm.view'],
+        ['judul' => 'SPM', 'route' => 'penatausahaan.spm.index', 'permission' => 'spm.view', 'aktif' => ['penatausahaan.spm.index', 'penatausahaan.spm.rincian']],
         ['judul' => 'SP2D', 'route' => 'penatausahaan.sp2d.index', 'permission' => 'sp2d.view'],
         ['judul' => 'SPJ', 'route' => 'penatausahaan.spj.index', 'permission' => 'spj.view'],
     ]],

@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\DB;
  *   $workflow->jalankan($spp, 'ajukan');
  *   $workflow->jalankan($spp, 'tolak', $request->alasan);
  *   $workflow->jalankan($spp, 'batal', $alasan, cek: function (Spp $spp) {
- *       if ($spp->spm()->exists()) throw new AturanBisnisException('SPP sudah dibuatkan SPM.');
+ *       if ($spp->spmAktif()->exists()) throw new AturanBisnisException('SPP sudah dibuatkan SPM.');
  *   });
  */
 class DokumenWorkflowService

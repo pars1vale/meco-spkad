@@ -152,6 +152,6 @@ class RekeningSkpdService extends MasterDataService
     private function dipakaiSpp(RekeningSkpd $model): bool
     {
         return DB::table('spp')->where('id_rekening_skpd', $model->id)->whereNull('deleted_at')->exists()
-            || DB::table('spm')->where('id_rekening_skpd', $model->id)->exists();
+            || DB::table('sp2d')->where('id_rekening_skpd', $model->id)->exists();
     }
 }
