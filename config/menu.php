@@ -54,7 +54,8 @@ return [
         ['judul' => 'Verifikasi SPP', 'route' => 'penatausahaan.spp.verifikasi.index', 'permission' => 'spp.verifikasi'],
         ['judul' => 'SPM', 'route' => 'penatausahaan.spm.index', 'permission' => 'spm.view', 'aktif' => ['penatausahaan.spm.index', 'penatausahaan.spm.rincian']],
         ['judul' => 'SP2D', 'route' => 'penatausahaan.sp2d.index', 'permission' => 'sp2d.view', 'aktif' => ['penatausahaan.sp2d.index', 'penatausahaan.sp2d.rincian']],
-        ['judul' => 'SPJ', 'route' => 'penatausahaan.spj.index', 'permission' => 'spj.view'],
+        ['judul' => 'SPJ', 'route' => 'penatausahaan.spj.index', 'permission' => 'spj.view', 'aktif' => ['penatausahaan.spj.index', 'penatausahaan.spj.rincian']],
+        ['judul' => 'Pengesahan SPJ', 'route' => 'penatausahaan.spj.pengesahan.index', 'permission' => 'spj.sahkan'],
     ]],
 
     ['judul' => 'Data Penatausahaan', 'ikon' => 'ki-bank', 'anak' => [

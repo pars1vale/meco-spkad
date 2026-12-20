@@ -8,8 +8,10 @@ use App\Http\Controllers\Penatausahaan\KontrakController;
 use App\Http\Controllers\Penatausahaan\PihakKetigaController;
 use App\Http\Controllers\Penatausahaan\RekeningSkpdController;
 use App\Http\Controllers\Penatausahaan\RkudController;
+use App\Http\Controllers\Penatausahaan\PengesahanSpjController;
 use App\Http\Controllers\Penatausahaan\SisaPaguController;
 use App\Http\Controllers\Penatausahaan\Sp2dController;
+use App\Http\Controllers\Penatausahaan\SpjController;
 use App\Http\Controllers\Penatausahaan\SpmController;
 use App\Http\Controllers\Penatausahaan\SppController;
 use App\Http\Controllers\Penatausahaan\VerifikasiSppController;
@@ -74,4 +76,17 @@ Route::prefix('penatausahaan')->group(function () {
             ->middleware('permission:sp2d.cairkan|sp2d.batal')->name('penatausahaan.sp2d.aksi');
     });
     Route::masterData('sp2d', Sp2dController::class, 'penatausahaan.sp2d', Sp2dController::IZIN);
+
+    // 12e SPJ (F09–F11): bendahara menyusun bukti & mengajukan, PPK-SKPD mengesahkan / menolak. Permission aksi dicek lagi DokumenWorkflowService.
+    Route::prefix('spj/pengesahan')->controller(PengesahanSpjController::class)->middleware('permission:spj.sahkan')->group(function () {
+        Route::get('/', 'index')->name('penatausahaan.spj.pengesahan.index');
+        Route::get('data', 'data')->name('penatausahaan.spj.pengesahan.data');
+    });
+    Route::prefix('spj')->controller(SpjController::class)->group(function () {
+        Route::get('{id}/rincian', 'rincian')->whereNumber('id')->middleware('permission:spj.view')->name('penatausahaan.spj.rincian');
+        Route::put('{id}/rincian', 'simpanRincian')->whereNumber('id')->middleware('permission:spj.edit')->name('penatausahaan.spj.rincian.simpan');
+        Route::post('{id}/aksi/{aksi}', 'aksi')->whereNumber('id')->where('aksi', 'ajukan|sahkan|tolak')
+            ->middleware('permission:spj.ajukan|spj.sahkan')->name('penatausahaan.spj.aksi');
+    });
+    Route::masterData('spj', SpjController::class, 'penatausahaan.spj', SpjController::IZIN);
 });
