@@ -45,7 +45,7 @@
                 <th class="text-end">Outstanding</th>
                 <th class="text-end">Sisa Pagu</th>
                 <th class="text-end">Sisa SPD</th>
-                <th class="text-end">Tersedia</th>
+                <th class="text-end" data-prd="judul-batas">Tersedia</th>
               </tr>
             </thead>
             <tbody data-prd="isi"></tbody>

@@ -17,6 +17,7 @@ use App\Http\Controllers\Penatausahaan\SpjController;
 use App\Http\Controllers\Penatausahaan\SpmController;
 use App\Http\Controllers\Penatausahaan\SppController;
 use App\Http\Controllers\Penatausahaan\StsController;
+use App\Http\Controllers\Penatausahaan\StsPengembalianController;
 use App\Http\Controllers\Penatausahaan\TbpController;
 use App\Http\Controllers\Penatausahaan\VerifikasiSppController;
 use Illuminate\Support\Facades\Route;
@@ -115,8 +116,11 @@ Route::prefix('penatausahaan')->group(function () {
     Route::prefix('sts')->controller(StsController::class)->group(function () {
         Route::get('{id}/rincian', 'rincian')->whereNumber('id')->middleware('permission:sts.view')->name('penatausahaan.sts.rincian');
         Route::put('{id}/tbp', 'simpanTbp')->whereNumber('id')->middleware('permission:sts.edit')->name('penatausahaan.sts.tbp.simpan');
+        Route::put('{id}/pengembalian', 'simpanPengembalian')->whereNumber('id')->middleware('permission:sts-pengembalian.edit')->name('penatausahaan.sts.pengembalian.simpan');
         Route::post('{id}/aksi/{aksi}', 'aksi')->whereNumber('id')->where('aksi', 'ajukan|terima|tolak|batal')
             ->middleware('permission:sts.ajukan|sts-pengembalian.ajukan|sts.terima')->name('penatausahaan.sts.aksi');
     });
     Route::masterData('sts', StsController::class, 'penatausahaan.sts', StsController::IZIN);
+    // 12g4 STS pengembalian (P04): bendahara pengeluaran menyetor sisa UP/TU & contra pos.
+    Route::masterData('sts-pengembalian', StsPengembalianController::class, 'penatausahaan.sts-pengembalian', StsPengembalianController::IZIN);
 });

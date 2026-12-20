@@ -158,12 +158,38 @@ class StsController extends MasterDataController
             'tbpDisetor' => $pendapatan ? $m->rincian->groupBy('id_tbp')->map(fn ($g) => ['tbp' => $g->first()->tbp, 'rincian' => $g])->values() : collect(),
             'tbpSiap' => $pendapatan && $boleh ? $svc->tbpSiapSetor($m->id_unit, (int) $m->tahun_anggaran, $m->id) : collect(),
             'caraTbp' => TbpService::CARA,
+            'kasSisa' => in_array($m->jenis, ['SISA_UP', 'SISA_TU'], true) ? $svc->kasSisa($m) : null,
+            'contra' => $m->jenis === 'CONTRA_POS' ? $this->barisContra($m, $boleh) : collect(),
             'alasan' => $svc->alasan($m),
             'masalah' => in_array($m->status, ['draft', 'ditolak', 'diajukan'], true) ? $svc->periksa($m) : [],
             'bolehUbah' => $boleh,
             'aksi' => collect($svc->aksiTersedia($m))->mapWithKeys(fn ($a) => [$a => $this->aksiTampil()[$a] + ['url' => route('penatausahaan.sts.aksi', [$m->id, $a])]])->all(),
-            'kembali' => url()->previous() === url()->current() ? route('penatausahaan.sts.index') : url()->previous(route('penatausahaan.sts.index')),
+            'kembali' => url()->previous() === url()->current() ? route($pendapatan ? 'penatausahaan.sts.index' : 'penatausahaan.sts-pengembalian.index')
+                : url()->previous(route($pendapatan ? 'penatausahaan.sts.index' : 'penatausahaan.sts-pengembalian.index')),
         ]);
+    }
+
+    /** Baris contra pos untuk halaman rincian: nilai tersimpan + posisi rincian DPA (realisasi, batas). */
+    private function barisContra(Sts $m, bool $boleh): \Illuminate\Support\Collection
+    {
+        $posisi = $boleh ? $this->sts()->batasContra($m) : collect();
+
+        return $m->rincian->map(fn ($r) => ['id_dpa_rincian' => $r->id_dpa_rincian, 'kode_akun' => $r->akun?->kode_akun, 'nama_akun' => $r->akun?->nama_akun,
+            'uraian' => $r->uraian, 'nilai' => (string) $r->nilai] + collect($posisi->get($r->id_dpa_rincian) ?? [])
+            ->only(['kode_sub_kegiatan', 'nama_sub_kegiatan', 'realisasi', 'batas_contra'])->all())->values();
+    }
+
+    public function simpanPengembalian(Request $request, int $id): JsonResponse
+    {
+        $data = $request->validate([
+            'baris' => 'present|array|max:500',
+            'baris.*.id_dpa_rincian' => 'nullable|integer',
+            'baris.*.uraian' => 'nullable|string|max:1000',
+            'baris.*.nilai' => 'required|numeric|gt:0|max:9999999999999999',
+        ], [], ['baris.*.nilai' => 'nilai setoran']);
+        $this->sts()->simpanPengembalian($this->sts()->cari($id), $data['baris']);
+
+        return response()->json(['message' => 'Rincian setoran disimpan.']);
     }
 
     public function simpanTbp(Request $request, int $id): JsonResponse

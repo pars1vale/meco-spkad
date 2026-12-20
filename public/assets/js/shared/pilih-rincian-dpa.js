@@ -19,7 +19,8 @@ window.PilihRincianDpa = (function () {
   let tunda = null;
 
   function batasBaris(r) {
-    return Number(opsi.batas === 'sisa' ? r.sisa : r.tersedia);
+    // batas: 'tersedia' (SPP: min sisa pagu & SPD) | 'sisa' (SPJ: sisa pagu) | 'realisasi' (contra pos: yang sudah terealisasi)
+    return Number(opsi.batas === 'sisa' ? r.sisa : (opsi.batas === 'realisasi' ? r.realisasi : r.tersedia));
   }
 
   function render() {
@@ -49,7 +50,7 @@ window.PilihRincianDpa = (function () {
         <td class="text-end">${rupiah(r.outstanding)}</td>
         <td class="text-end">${rupiah(r.sisa)}</td>
         <td class="text-end">${r.sisa_spd === null ? '—' : rupiah(r.sisa_spd)}</td>
-        <td class="text-end fw-bold ${habis ? 'text-danger' : 'text-success'}">${rupiah(opsi.batas === 'sisa' ? r.sisa : r.tersedia)}</td>
+        <td class="text-end fw-bold ${habis ? 'text-danger' : 'text-success'}">${rupiah(batasBaris(r))}</td>
       </tr>`;
     });
     $('isi').innerHTML = html || '<tr><td colspan="8" class="text-center text-muted py-10">Tidak ada rincian.</td></tr>';
@@ -106,6 +107,7 @@ window.PilihRincianDpa = (function () {
         return;
       }
       opsi = { batas: 'tersedia', terpilih: [], ...o };
+      $('judul-batas').textContent = { sisa: 'Sisa Pagu', realisasi: 'Dapat dikembalikan' }[opsi.batas] || 'Tersedia';
       dipilih = new Set();
       $('cari').value = '';
       $('hanya').checked = true;

@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\DB;
  *   pagu         = dpa_rincian.total_harga (DPA aktif)
  *   realisasi    = LS: Σ spp_rincian SPP LS yang SP2D-nya terbit/cair
  *                  + UP/GU/TU: Σ spj_rincian SPJ disahkan PPK-SKPD
+ *                  − contra pos: Σ sts_rincian STS CONTRA_POS diterima BUD (pengembalian belanja, langkah 12g4)
  *   outstanding  = SPP LS bukan dibatalkan yang belum ber-SP2D terbit/cair
  *                  + SPJ yang belum disahkan (draft/diajukan/ditolak)
  *   sisa         = pagu − realisasi − outstanding
@@ -71,6 +72,7 @@ class SisaPaguService
 
         $realLs = $this->realisasiLs($tahun, $unitSkpd, $per);
         $realSpj = $this->realisasiSpj($tahun, $unitSkpd, $per);
+        $contra = $this->contraPos($tahun, $unitSkpd, $per);
         $outLs = $this->outstandingLs($tahun, $unitSkpd, $per, $opsi['kecuali_spp'] ?? null);
         $outSpj = $this->outstandingSpj($tahun, $unitSkpd, $per, $opsi['kecuali_spj'] ?? null);
 
@@ -78,9 +80,9 @@ class SisaPaguService
         $level = $k ? KebijakanSpdService::level($k->penerbitanSpd) : null;
         $spd = $level ? $this->spdKumulatif($tahun, $skpd, $level, $per) : [];
 
-        $hasil = $baris->mapWithKeys(function ($r) use ($realLs, $realSpj, $outLs, $outSpj, $level) {
+        $hasil = $baris->mapWithKeys(function ($r) use ($realLs, $realSpj, $contra, $outLs, $outSpj, $level) {
             $akar = $r->id_rincian_akar;
-            $realisasi = bcadd($realLs[$akar] ?? '0', $realSpj[$akar] ?? '0', 2);
+            $realisasi = bcsub(bcadd($realLs[$akar] ?? '0', $realSpj[$akar] ?? '0', 2), $contra[$akar] ?? '0', 2);
             $outstanding = bcadd($outLs[$akar] ?? '0', $outSpj[$akar] ?? '0', 2);
             $pagu = (string) $r->pagu;
 
@@ -102,6 +104,7 @@ class SisaPaguService
                 'pagu' => bcadd($pagu, '0', 2),
                 'realisasi_ls' => bcadd($realLs[$akar] ?? '0', '0', 2),
                 'realisasi_spj' => bcadd($realSpj[$akar] ?? '0', '0', 2),
+                'contra_pos' => bcadd($contra[$akar] ?? '0', '0', 2),
                 'realisasi' => $realisasi,
                 'outstanding' => $outstanding,
                 'sisa' => bcsub(bcsub($pagu, $realisasi, 2), $outstanding, 2),
@@ -232,6 +235,15 @@ class SisaPaguService
             ->where('j.tahun_anggaran', $tahun)->whereIn('j.id_unit', $unit)->where('j.status', 'disahkan_ppk')->whereNull('j.deleted_at')
             ->when($per, fn ($q) => $q->where('j.tanggal_pengesahan', '<=', $per))
             ->groupBy('jr.id_rincian_akar')->selectRaw('jr.id_rincian_akar AS k, SUM(jr.nilai) AS n')->pluck('n', 'k')->map(fn ($v) => (string) $v)->all();
+    }
+
+    /** Pengembalian belanja (STS contra pos diterima BUD, s.d. tanggal terima $per). @return array<int, string> */
+    private function contraPos(int $tahun, array $unit, ?string $per): array
+    {
+        return DB::table('sts_rincian as cr')->join('sts as c', 'c.id', '=', 'cr.id_sts')
+            ->where('c.tahun_anggaran', $tahun)->whereIn('c.id_unit', $unit)->where('c.jenis', 'CONTRA_POS')->where('c.status', 'diterima_bud')
+            ->whereNull('c.deleted_at')->when($per, fn ($q) => $q->where('c.tanggal_terima', '<=', $per))
+            ->groupBy('cr.id_rincian_akar')->selectRaw('cr.id_rincian_akar AS k, SUM(cr.nilai) AS n')->pluck('n', 'k')->map(fn ($v) => (string) $v)->all();
     }
 
     /** @return array<int, string> */

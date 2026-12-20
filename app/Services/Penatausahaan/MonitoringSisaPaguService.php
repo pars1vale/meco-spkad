@@ -12,7 +12,7 @@ use Illuminate\Support\Collection;
  *
  *   sub_kegiatan | rekening (sub kegiatan + akun) | sumber_dana | rincian | skpd (rekap seluruh SKPD dalam cakupan)
  *
- * Tiap baris: pagu, realisasi LS, realisasi SPJ, realisasi, outstanding, sisa, % serapan (realisasi ÷ pagu).
+ * Tiap baris: pagu, realisasi LS, realisasi SPJ, contra pos (pengembalian belanja), realisasi neto, outstanding, sisa, % serapan.
  * Posisi SPD dihitung di tingkat SKPD (SPD diterbitkan per SKPD): Σ SPD kumulatif sah per kunci, pemakaian, sisa.
  * Opsi: unit, semua_sub_unit, per (posisi per tanggal), q (cari).
  */
@@ -21,7 +21,7 @@ class MonitoringSisaPaguService
     public const KELOMPOK = ['sub_kegiatan' => 'Sub Kegiatan', 'rekening' => 'Rekening', 'sumber_dana' => 'Sumber Dana', 'rincian' => 'Rincian DPA',
         'skpd' => 'Rekap per SKPD'];
 
-    private const NILAI = ['pagu', 'realisasi_ls', 'realisasi_spj', 'realisasi', 'outstanding', 'sisa'];
+    private const NILAI = ['pagu', 'realisasi_ls', 'realisasi_spj', 'contra_pos', 'realisasi', 'outstanding', 'sisa'];
 
     public function __construct(private readonly SisaPaguService $sisaPagu) {}
 

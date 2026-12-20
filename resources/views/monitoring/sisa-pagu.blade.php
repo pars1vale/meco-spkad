@@ -47,7 +47,7 @@
           </form>
           <div class="text-muted fs-7 mt-3">
             Jadwal DPA aktif: <strong>{{ $jadwal?->nama_jadwal ?? 'belum ada' }}</strong> ·
-            Realisasi: LS = SP2D terbit/cair, UP/GU/TU = SPJ disahkan · Outstanding: SPP LS belum ber-SP2D & SPJ belum disahkan ·
+            Realisasi: LS = SP2D terbit/cair, UP/GU/TU = SPJ disahkan, dikurangi contra pos (STS diterima BUD) · Outstanding: SPP LS belum ber-SP2D & SPJ belum disahkan ·
             Serapan = realisasi ÷ pagu{{ $levelSpd ? ' · Level SPD: '.$levelSpd : '' }}
           </div>
         </div>
@@ -66,7 +66,7 @@
                 <div class="text-muted fs-7">{{ $l }}</div>
                 <div class="fs-3 fw-bold text-{{ $w }}" data-total="{{ \Illuminate\Support\Str::slug($l) }}">{{ $rp($v) }}</div>
                 @if ($l === 'Realisasi')
-                  <div class="text-muted fs-8">LS {{ $rp($total['realisasi_ls']) }} · SPJ {{ $rp($total['realisasi_spj']) }} · serapan <strong>{{ $pct($total['serapan']) }}</strong></div>
+                  <div class="text-muted fs-8">LS {{ $rp($total['realisasi_ls']) }} · SPJ {{ $rp($total['realisasi_spj']) }}@if ((float) $total['contra_pos']) · contra pos −{{ $rp($total['contra_pos']) }}@endif · serapan <strong>{{ $pct($total['serapan']) }}</strong></div>
                   <div class="progress h-5px mt-2"><div class="progress-bar bg-success" style="width: {{ min($total['serapan'], 100) }}%"></div></div>
                 @endif
               </div></div>
@@ -91,7 +91,7 @@
               <thead>
                 <tr class="text-gray-500 fw-bold text-uppercase">
                   <th class="min-w-250px">{{ $opsiKelompok[$kelompok] }}</th>
-                  <th class="text-end">Pagu</th><th class="text-end">Realisasi LS</th><th class="text-end">Realisasi SPJ</th>
+                  <th class="text-end">Pagu</th><th class="text-end">Realisasi LS</th><th class="text-end">Realisasi SPJ</th><th class="text-end">Contra pos</th>
                   <th class="text-end">Outstanding</th><th class="text-end">Sisa pagu</th><th class="w-125px">Serapan</th>
                   @if ($rincian)<th class="text-end">Sisa SPD</th><th class="text-end">Tersedia</th>@endif
                   @if ($rekapSkpd)<th class="text-end">SPD sah</th><th class="text-end">Sisa SPD</th>@endif
@@ -107,6 +107,7 @@
                     <td class="text-end">{{ $rp($r['pagu']) }}</td>
                     <td class="text-end">{{ $rp($r['realisasi_ls']) }}</td>
                     <td class="text-end">{{ $rp($r['realisasi_spj']) }}</td>
+                    <td class="text-end">{{ (float) $r['contra_pos'] ? '−'.$rp($r['contra_pos']) : '—' }}</td>
                     <td class="text-end">{{ $rp($r['outstanding']) }}</td>
                     <td class="text-end fw-semibold {{ bccomp($r['sisa'], '0', 2) < 0 ? 'text-danger' : '' }}">{{ $rp($r['sisa']) }}</td>
                     <td>
@@ -125,14 +126,15 @@
                     @endif
                   </tr>
                 @empty
-                  <tr><td colspan="11" class="text-muted">Tidak ada rincian DPA belanja yang disahkan untuk pilihan ini.</td></tr>
+                  <tr><td colspan="12" class="text-muted">Tidak ada rincian DPA belanja yang disahkan untuk pilihan ini.</td></tr>
                 @endforelse
               </tbody>
               @if ($baris->isNotEmpty())
                 <tfoot>
                   <tr class="fw-bold fs-6 border-top">
                     <td>Total</td><td class="text-end">{{ $rp($total['pagu']) }}</td><td class="text-end">{{ $rp($total['realisasi_ls']) }}</td>
-                    <td class="text-end">{{ $rp($total['realisasi_spj']) }}</td><td class="text-end">{{ $rp($total['outstanding']) }}</td>
+                    <td class="text-end">{{ $rp($total['realisasi_spj']) }}</td><td class="text-end">{{ (float) $total['contra_pos'] ? '−'.$rp($total['contra_pos']) : '—' }}</td>
+                    <td class="text-end">{{ $rp($total['outstanding']) }}</td>
                     <td class="text-end">{{ $rp($total['sisa']) }}</td><td>{{ $pct($total['serapan']) }}</td>
                     @if ($rincian || $rekapSkpd)<td colspan="2"></td>@endif
                   </tr>

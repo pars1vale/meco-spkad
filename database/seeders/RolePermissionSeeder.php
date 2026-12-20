@@ -146,6 +146,7 @@ class RolePermissionSeeder extends Seeder
         'sts.create' => ['bendahara-penerimaan'],
         'sts.edit' => ['bendahara-penerimaan'],
         'sts.ajukan' => ['bendahara-penerimaan'],
+        'sts-pengembalian.view' => ['bud', 'kuasa-bud', 'pa-kpa', 'ppk-skpd', 'bendahara-pengeluaran', 'pimpinan'],
         'sts-pengembalian.create' => ['bendahara-pengeluaran'],
         'sts-pengembalian.edit' => ['bendahara-pengeluaran'],
         'sts-pengembalian.ajukan' => ['bendahara-pengeluaran'],

@@ -56,6 +56,7 @@ return [
         ['judul' => 'SP2D', 'route' => 'penatausahaan.sp2d.index', 'permission' => 'sp2d.view', 'aktif' => ['penatausahaan.sp2d.index', 'penatausahaan.sp2d.rincian']],
         ['judul' => 'SPJ', 'route' => 'penatausahaan.spj.index', 'permission' => 'spj.view', 'aktif' => ['penatausahaan.spj.index', 'penatausahaan.spj.rincian']],
         ['judul' => 'Pengesahan SPJ', 'route' => 'penatausahaan.spj.pengesahan.index', 'permission' => 'spj.sahkan'],
+        ['judul' => 'STS Pengembalian', 'route' => 'penatausahaan.sts-pengembalian.index', 'permission' => 'sts-pengembalian.view'],
     ]],
 
     ['judul' => 'Penatausahaan Penerimaan', 'ikon' => 'ki-entrance-left', 'anak' => [

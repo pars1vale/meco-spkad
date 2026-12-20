@@ -57,7 +57,7 @@
               <div class="border border-dashed rounded p-4" id="spj_kas" title="{{ $kas['label'] }}">
                 <div class="text-muted fs-7">Kas {{ $jenis }} bendahara tersedia untuk SPJ ini</div>
                 <div class="fs-3 fw-bold {{ (float) $kas['tersedia'] < (float) $m->total_spj ? 'text-danger' : 'text-gray-900' }}">{{ $rp($kas['tersedia']) }}</div>
-                <div class="text-muted fs-8">SP2D {{ $m->jenis === 'TU' ? 'TU' : 'UP' }} Rp {{ $rp($kas['kas']) }} − SPJ lain Rp {{ $rp($kas['terpakai']) }}</div>
+                <div class="text-muted fs-8">SP2D {{ $m->jenis === 'TU' ? 'TU' : 'UP' }} Rp {{ $rp($kas['kas']) }} − SPJ lain Rp {{ $rp($kas['terpakai']) }}@if ((float) $kas['disetor'] > 0) − setoran sisa ke RKUD Rp {{ $rp($kas['disetor']) }}@endif</div>
               </div>
             </div>
           </div>

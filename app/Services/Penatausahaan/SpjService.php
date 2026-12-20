@@ -27,6 +27,7 @@ use Illuminate\Support\Facades\DB;
  *  - UP/GU: Σ SPJ UP/GU unit yang belum diganti (belum dirujuk SPP GU yang SP2D-nya terbit/cair) ≤ Σ SP2D UP sah unit.
  *           Kas UP berputar: tiap SP2D GU mengganti persis nilai SPJ-nya, jadi plafonnya tetap Σ SP2D UP.
  *  - TU   : Σ SPJ TU unit ≤ Σ SP2D TU sah unit.
+ *  Setoran sisa UP/TU ke RKUD (STS SISA_UP / SISA_TU bukan dibatalkan, langkah 12g4) ikut mengurangi kas.
  *
  * Alur (config/dokumen_workflow.php): draft/ditolak → ajukan (bendahara; nomor bila F17 'ajukan') → sahkan (PPK-SKPD,
  * pisah tugas; nomor; tanggal_pengesahan = hari ini) | tolak (alasan, di approval_log) → perbaiki & ajukan ulang.
@@ -246,11 +247,11 @@ class SpjService extends MasterDataService
     }
 
     /**
-     * Posisi kas bendahara untuk jenis SPJ ini (di luar SPJ $kecuali).
+     * Posisi kas bendahara untuk jenis SPJ ini (di luar SPJ $kecuali dan STS $kecualiSts).
      *
-     * @return array{kas: string, terpakai: string, tersedia: string, label: string}
+     * @return array{kas: string, terpakai: string, disetor: string, tersedia: string, label: string}
      */
-    public function kas(int $idUnit, int $tahun, string $jenis, ?int $kecuali = null): array
+    public function kas(int $idUnit, int $tahun, string $jenis, ?int $kecuali = null, ?int $kecualiSts = null): array
     {
         $sp2dSah = fn (string $jenisSpp) => (string) (DB::table('sp2d')->join('spm', 'spm.id', '=', 'sp2d.id_spm')
             ->where('spm.id_unit', $idUnit)->where('spm.tahun_anggaran', $tahun)->where('spm.jenis', $jenisSpp)
@@ -273,10 +274,14 @@ class SpjService extends MasterDataService
             $label = 'Kas TU (Σ SP2D TU) dikurangi SPJ TU lain';
         }
 
+        $disetor = bcadd((string) (DB::table('sts')->where('id_unit', $idUnit)->where('tahun_anggaran', $tahun)
+            ->where('jenis', $jenis === 'UP_GU' ? 'SISA_UP' : 'SISA_TU')->whereIn('status', RealisasiPendapatanService::STS_AKTIF)->whereNull('deleted_at')
+            ->when($kecualiSts, fn ($q) => $q->where('id', '!=', $kecualiSts))->sum('total') ?: '0'), '0', 2);
         $kas = bcadd($kas, '0', 2);
         $terpakai = bcadd($terpakai, '0', 2);
 
-        return ['kas' => $kas, 'terpakai' => $terpakai, 'tersedia' => bcsub($kas, $terpakai, 2), 'label' => $label];
+        return ['kas' => $kas, 'terpakai' => $terpakai, 'disetor' => $disetor, 'tersedia' => bcsub(bcsub($kas, $terpakai, 2), $disetor, 2),
+            'label' => $label.' dan setoran sisa ke RKUD'];
     }
 
     /** Catatan tolak terakhir (spj tidak punya kolom alasan; disimpan di approval_log). */
@@ -294,7 +299,8 @@ class SpjService extends MasterDataService
         if (bccomp($total, $k['tersedia'], 2) > 0) {
             $jenis = self::JENIS[$spj->jenis];
             throw new AturanBisnisException("Total SPJ Rp {$this->rupiah($total)} melebihi kas $jenis bendahara yang tersedia Rp {$this->rupiah($k['tersedia'])}"
-                ." (SP2D {$this->rupiah($k['kas'])} − SPJ lain {$this->rupiah($k['terpakai'])}).");
+                ." (SP2D {$this->rupiah($k['kas'])} − SPJ lain {$this->rupiah($k['terpakai'])}"
+                .(bccomp($k['disetor'], '0', 2) > 0 ? " − setoran sisa {$this->rupiah($k['disetor'])}" : '').').');
         }
     }
 

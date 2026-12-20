@@ -27,6 +27,11 @@ use Illuminate\Support\Facades\DB;
  * PENDAPATAN: TBP diterbitkan unit yang sama, bertanggal ≤ tanggal STS, belum masuk STS aktif lain (bukan dibatalkan);
  * satu baris sts_rincian per rincian TBP (akun, nilai). total = Σ rincian.
  *
+ * SISA_UP / SISA_TU: satu baris nilai > 0, ≤ kas UP/TU bendahara yang tersedia (SpjService::kas: SP2D UP/TU sah − SPJ
+ * belum diganti/TU − setoran sisa lain). Setoran ini mengurangi kas bendahara sejak dibuat (bukan dibatalkan).
+ * CONTRA_POS: per rincian DPA belanja unit (SisaPaguService); Σ contra pos aktif per id_rincian_akar ≤ realisasi bruto
+ * (LS + SPJ). Setelah diterima BUD, nilainya mengurangi realisasi belanja (sisa pagu kembali).
+ *
  * Alur (config/dokumen_workflow.php): draft/ditolak → ajukan (pembuat; nomor F17) → terima (Kuasa BUD, pisah tugas:
  * tanggal terima ≥ tanggal STS dan ≤ hari ini + no. referensi bank wajib; nilai diakui sebagai realisasi) | tolak
  * beralasan → perbaiki & ajukan ulang, atau batal beralasan (TBP-nya bebas disetor lewat STS lain). Ajukan & terima
@@ -48,6 +53,8 @@ class StsService extends MasterDataService
     public function __construct(
         private readonly DokumenWorkflowService $workflow,
         private readonly RekeningSkpdService $rekening,
+        private readonly SpjService $spj,
+        private readonly SisaPaguService $sisaPagu,
     ) {}
 
     /** Salinan service yang dibatasi satu kelompok jenis (daftar & tambah per menu). */
@@ -202,6 +209,71 @@ class StsService extends MasterDataService
         });
     }
 
+    // ------------------------------------------------------------------ rincian pengembalian (SISA_UP / SISA_TU / CONTRA_POS)
+
+    /** Kas UP/TU bendahara untuk STS sisa (di luar STS ini). */
+    public function kasSisa(Sts $sts): array
+    {
+        return $this->spj->kas($sts->id_unit, (int) $sts->tahun_anggaran, $sts->jenis === 'SISA_UP' ? 'UP_GU' : 'TU', null, $sts->id);
+    }
+
+    /**
+     * Batas contra pos per rincian DPA unit: realisasi bruto (LS + SPJ) − contra pos aktif lain (di luar STS ini).
+     *
+     * @return \Illuminate\Support\Collection<int, array> baris SisaPaguService + kunci 'batas_contra', diindeks id_dpa_rincian
+     */
+    public function batasContra(Sts $sts): Collection
+    {
+        $lain = DB::table('sts_rincian as cr')->join('sts as c', 'c.id', '=', 'cr.id_sts')
+            ->where('c.tahun_anggaran', $sts->tahun_anggaran)->where('c.id_unit', $sts->id_unit)->where('c.jenis', 'CONTRA_POS')
+            ->whereIn('c.status', RealisasiPendapatanService::STS_AKTIF)->whereNull('c.deleted_at')->where('c.id', '!=', $sts->id)
+            ->groupBy('cr.id_rincian_akar')->selectRaw('cr.id_rincian_akar AS k, SUM(cr.nilai) AS n')->pluck('n', 'k');
+
+        return $this->sisaPagu->rincian($sts->id_unit, ['tahun' => $sts->tahun_anggaran])
+            ->map(fn ($r) => $r + ['batas_contra' => bcsub(bcadd($r['realisasi_ls'], $r['realisasi_spj'], 2), (string) ($lain[$r['id_rincian_akar']] ?? '0'), 2)]);
+    }
+
+    /** Ganti rincian STS pengembalian. SISA_*: [{nilai, uraian?}] satu baris; CONTRA_POS: [{id_dpa_rincian, nilai, uraian?}]. */
+    public function simpanPengembalian(Sts $sts, array $baris): void
+    {
+        $sts->jenis !== 'PENDAPATAN' || throw new AturanBisnisException('STS pendapatan disetor dari TBP.');
+        $this->workflow->pastikanBolehDiubah($sts);
+        $this->pastikanIzin($sts->jenis, 'edit');
+
+        DB::transaction(function () use ($sts, $baris) {
+            Sts::query()->whereKey($sts->id)->lockForUpdate()->first();
+            $total = array_reduce($baris, fn ($c, $b) => bcadd($c, (string) $b['nilai'], 2), '0');
+            $buat = [];
+
+            if ($sts->jenis === 'CONTRA_POS') {
+                $posisi = $this->batasContra($sts);
+                $perRincian = [];
+                foreach ($baris as $b) {
+                    $id = (int) $b['id_dpa_rincian'];
+                    $r = $posisi->get($id) ?? throw new AturanBisnisException("Rincian DPA #$id tidak tersedia pada DPA aktif unit ini.");
+                    $perRincian[$id] = bcadd($perRincian[$id] ?? '0', (string) $b['nilai'], 2);
+                    $buat[] = ['id_dpa_rincian' => $id, 'id_rincian_akar' => $r['id_rincian_akar'], 'id_akun' => $r['id_akun'],
+                        'uraian' => filled($b['uraian'] ?? null) ? trim((string) $b['uraian']) : $r['uraian'], 'nilai' => bcadd((string) $b['nilai'], '0', 2)];
+                }
+                foreach ($perRincian as $id => $v) {
+                    $this->cekContra($posisi[$id], $v);
+                }
+            } else {
+                count($baris) <= 1 || throw new AturanBisnisException('STS sisa UP/TU berisi satu nilai setoran.');
+                $this->cekKasSisa($sts, $total);
+                foreach ($baris as $b) {
+                    $buat[] = ['uraian' => filled($b['uraian'] ?? null) ? trim((string) $b['uraian']) : self::JENIS[$sts->jenis], 'nilai' => bcadd((string) $b['nilai'], '0', 2)];
+                }
+            }
+
+            $sts->rincian()->delete();
+            foreach ($buat as $b) {
+                $sts->rincian()->create($b);
+            }
+            $sts->forceFill(['total' => $total])->save();
+        });
+    }
+
     // ------------------------------------------------------------------ alur
 
     public function jalankan(Sts $sts, string $aksi, array $data = []): Sts
@@ -261,6 +333,30 @@ class StsService extends MasterDataService
             $m[] = 'Σ rincian (Rp '.$this->rupiah($total).') tidak sama dengan total STS (Rp '.$this->rupiah((string) $sts->total).'); simpan ulang rincian.';
         }
 
+        if ($sts->jenis === 'CONTRA_POS' && $rincian->isNotEmpty()) {
+            $posisi = $this->batasContra($sts);
+            foreach ($rincian->groupBy('id_dpa_rincian') as $id => $g) {
+                $r = $posisi->get((int) $id);
+                if ($r === null) {
+                    $m[] = "Rincian DPA #$id tidak lagi tersedia pada DPA aktif unit ini.";
+
+                    continue;
+                }
+                try {
+                    $this->cekContra($r, bcadd((string) $g->sum('nilai'), '0', 2));
+                } catch (AturanBisnisException $e) {
+                    $m[] = $e->getMessage();
+                }
+            }
+        }
+        if (in_array($sts->jenis, ['SISA_UP', 'SISA_TU'], true) && $rincian->isNotEmpty()) {
+            try {
+                $this->cekKasSisa($sts, $total);
+            } catch (AturanBisnisException $e) {
+                $m[] = $e->getMessage();
+            }
+        }
+
         if ($sts->jenis === 'PENDAPATAN' && $rincian->isNotEmpty()) {
             $siap = $this->tbpSiapSetor($sts->id_unit, $tahun, $sts->id, $sts->tanggal_sts->toDateString())->pluck('id')->flip();
             $bermasalah = $rincian->pluck('id_tbp')->unique()->reject(fn ($id) => isset($siap[$id]))->count();
@@ -279,6 +375,23 @@ class StsService extends MasterDataService
     }
 
     // ------------------------------------------------------------------ bantuan
+
+    private function cekKasSisa(Sts $sts, string $nilai): void
+    {
+        $k = $this->kasSisa($sts);
+        if (bccomp($nilai, $k['tersedia'], 2) > 0) {
+            $jenis = $sts->jenis === 'SISA_UP' ? 'UP' : 'TU';
+            throw new AturanBisnisException("Setoran Rp {$this->rupiah($nilai)} melebihi kas $jenis bendahara yang tersedia Rp {$this->rupiah($k['tersedia'])}"
+                ." (SP2D {$this->rupiah($k['kas'])} − SPJ {$this->rupiah($k['terpakai'])} − setoran sisa lain {$this->rupiah($k['disetor'])}).");
+        }
+    }
+
+    private function cekContra(array $r, string $nilai): void
+    {
+        if (bccomp($nilai, $r['batas_contra'], 2) > 0) {
+            throw new AturanBisnisException("{$r['kode_akun']} {$r['uraian']}: pengembalian Rp {$this->rupiah($nilai)} melebihi realisasi yang dapat dikembalikan Rp {$this->rupiah($r['batas_contra'])}.");
+        }
+    }
 
     private function pastikanIzin(string $jenis, string $aksi): void
     {
