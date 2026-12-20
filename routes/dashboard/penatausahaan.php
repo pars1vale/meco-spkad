@@ -18,6 +18,7 @@ use App\Http\Controllers\Penatausahaan\SpmController;
 use App\Http\Controllers\Penatausahaan\SppController;
 use App\Http\Controllers\Penatausahaan\StsController;
 use App\Http\Controllers\Penatausahaan\StsPengembalianController;
+use App\Http\Controllers\Penatausahaan\PenerimaanPembiayaanController;
 use App\Http\Controllers\Penatausahaan\TbpController;
 use App\Http\Controllers\Penatausahaan\VerifikasiSppController;
 use Illuminate\Support\Facades\Route;
@@ -123,4 +124,9 @@ Route::prefix('penatausahaan')->group(function () {
     Route::masterData('sts', StsController::class, 'penatausahaan.sts', StsController::IZIN);
     // 12g4 STS pengembalian (P04): bendahara pengeluaran menyetor sisa UP/TU & contra pos.
     Route::masterData('sts-pengembalian', StsPengembalianController::class, 'penatausahaan.sts-pengembalian', StsPengembalianController::IZIN);
+
+    // 12h2 Penerimaan Pembiayaan (PB01): Kuasa BUD mencatat & mengajukan, BUD mengesahkan / menolak / membatalkan.
+    Route::post('penerimaan-pembiayaan/{id}/aksi/{aksi}', [PenerimaanPembiayaanController::class, 'aksi'])->whereNumber('id')->where('aksi', 'ajukan|sahkan|tolak|batal')
+        ->middleware('permission:penerimaan-pembiayaan.ajukan|penerimaan-pembiayaan.sahkan')->name('penatausahaan.penerimaan-pembiayaan.aksi');
+    Route::masterData('penerimaan-pembiayaan', PenerimaanPembiayaanController::class, 'penatausahaan.penerimaan-pembiayaan', PenerimaanPembiayaanController::IZIN);
 });

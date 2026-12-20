@@ -35,6 +35,27 @@ abstract class PenatausahaanTestCase extends DpaTestCase
         $this->rkud = DB::table('rkud')->insertGetId(['id_jenis_rkud' => $jenis, 'id_bank' => $this->bank, 'nama_rekening' => 'Kas Daerah', 'nomor_rekening' => '1']);
     }
 
+    /**
+     * DPA pembiayaan sah unit B (SKPKD) pada jadwal DPA aktif (jalan pintas DB; panggil setelah dpaAktif()/siapSpd()):
+     * 6.1.01.01.01.0001 SiLPA Rp 50.000.000 dan 6.2.02.01.01.0001 Penyertaan modal Rp 20.000.000.
+     *
+     * @return array{silpa: int, penyertaan: int} id dpa_rincian
+     */
+    protected function dpaPembiayaan(): array
+    {
+        $dpa = DB::table('dpa')->insertGetId(['id_jadwal' => $this->jadwal, 'tahun_anggaran' => self::TAHUN, 'id_unit' => $this->unitB, 'jenis' => 'pembiayaan',
+            'total_anggaran' => 70000000, 'status' => 'dikunci']);
+        $hasil = [];
+        foreach (['silpa' => ['6.1.01.01.01.0001', 'SiLPA Tahun Sebelumnya', 50000000], 'penyertaan' => ['6.2.02.01.01.0001', 'Penyertaan Modal BUMD', 20000000]] as $k => [$kode, $nama, $nilai]) {
+            $akun = DB::table('akun')->insertGetId(['tahun_anggaran' => self::TAHUN, 'kode_akun' => $kode, 'nama_akun' => $nama, 'level' => 6, 'jenis_akun' => 'pembiayaan']);
+            $rka = DB::table('rka_pembiayaan')->insertGetId(['id_jadwal' => $this->jadwal, 'id_unit' => $this->unitB, 'id_akun' => $akun, 'uraian' => $nama, 'nilai' => $nilai, 'status' => 'divalidasi']);
+            $hasil[$k] = DB::table('dpa_rincian')->insertGetId(['id_dpa' => $dpa, 'id_rka_pembiayaan' => $rka, 'id_akun' => $akun, 'uraian' => $nama,
+                'volume_total' => 1, 'harga_satuan' => $nilai, 'total_harga' => $nilai, 'urutan' => count($hasil) + 1]);
+        }
+
+        return $hasil;
+    }
+
     protected function siapSpd(): void
     {
         $this->dpaAktif();

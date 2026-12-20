@@ -68,7 +68,7 @@ return [
 
     ['judul' => 'Penatausahaan Pembiayaan', 'ikon' => 'ki-bank', 'anak' => [
         ['judul' => 'Penerimaan Pembiayaan', 'route' => 'penatausahaan.penerimaan-pembiayaan.index', 'permission' => 'penerimaan-pembiayaan.view',
-            'aktif' => ['penatausahaan.penerimaan-pembiayaan.index', 'penatausahaan.penerimaan-pembiayaan.rincian']],
+            'aktif' => ['penatausahaan.penerimaan-pembiayaan.index']],
     ]],
 
     ['judul' => 'Data Penatausahaan', 'ikon' => 'ki-bank', 'anak' => [
