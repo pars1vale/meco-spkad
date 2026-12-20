@@ -297,7 +297,8 @@ class FondasiTest extends TestCase
         $this->assertNotContains('Role & Permission', $bendahara); // tanpa role.view
         $this->assertContains('SPP', $bendahara);                  // punya spp.view + route ada
         $this->assertContains('SPJ', $bendahara);                  // route dibuat di langkah 12e
-        $this->assertNotContains('Monitoring Sisa Pagu', $bendahara); // punya monitoring-pagu.view, route belum dibuat (13)
+        $this->assertContains('Monitoring Sisa Pagu', $bendahara);    // route dibuat di langkah 13c
+        $this->assertNotContains('Laporan Penatausahaan', $bendahara); // punya laporan-penatausahaan.view, route belum dibuat (13d)
 
         $admin = User::factory()->create();
         $admin->assignRole('super-admin');
