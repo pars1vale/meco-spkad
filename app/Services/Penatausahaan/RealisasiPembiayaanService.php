@@ -3,6 +3,7 @@
 namespace App\Services\Penatausahaan;
 
 use App\Services\Dpa\DpaService;
+use App\Services\Spd\SpdService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -15,6 +16,8 @@ use Illuminate\Support\Facades\DB;
  *  - pengeluaran (6.2): realisasi = rincian SPP LS_PEMBIAYAAN yang SP2D-nya terbit/cair (tanggal SP2D ≤ per);
  *                       proses = SPP LS_PEMBIAYAAN bukan dibatalkan yang belum ber-SP2D sah
  *  - sisa = anggaran − realisasi − proses (proses penerimaan tidak mengurangi sisa: penerimaan tidak dibatasi anggaran)
+ *  - pengeluaran juga dibatasi SPD (langkah 12h4): spd = Σ spd_rincian level 'pembiayaan' SPD sah SKPD induk per akun;
+ *    sisa_spd = spd − Σ (realisasi + proses) rekening SKPD itu; tersedia = max(0, min(sisa, sisa_spd))
  */
 class RealisasiPembiayaanService
 {
@@ -46,9 +49,9 @@ class RealisasiPembiayaanService
             ->where('d.id_jadwal', $jadwal->id)->where('d.jenis', 'pembiayaan')->whereIn('d.status', DpaService::STATUS_SAH)->whereNull('d.deleted_at')
             ->when(isset($opsi['unit']), fn ($q) => $q->whereIn('d.id_unit', $opsi['unit'] ?: [0]))
             ->when($opsi['kelompok'] ?? null, fn ($q, $k) => $q->where('a.kode_akun', 'like', $k.'%'))
-            ->groupBy('d.id_unit', 'u.kode_unit', 'u.nama_unit', 'a.id', 'a.kode_akun', 'a.nama_akun')
+            ->groupBy('d.id_unit', 'u.id_induk', 'u.id', 'u.kode_unit', 'u.nama_unit', 'a.id', 'a.kode_akun', 'a.nama_akun')
             ->orderBy('u.kode_unit')->orderBy('a.kode_akun')
-            ->selectRaw('d.id_unit, u.kode_unit, u.nama_unit, a.id AS id_akun, a.kode_akun, a.nama_akun, MIN(r.id) AS id_dpa_rincian,
+            ->selectRaw('d.id_unit, COALESCE(u.id_induk, u.id) AS id_skpd, u.kode_unit, u.nama_unit, a.id AS id_akun, a.kode_akun, a.nama_akun, MIN(r.id) AS id_dpa_rincian,
                 MIN(r.uraian) AS uraian, SUM(r.total_harga) AS anggaran')
             ->get();
 
@@ -61,7 +64,7 @@ class RealisasiPembiayaanService
             ->get()->keyBy(fn ($r) => $r->id_unit.'-'.$r->id_akun);
         $keluar = $this->pengeluaran($tahun, $per, $opsi['kecuali_spp'] ?? null);
 
-        return $baris->mapWithKeys(function ($r) use ($terima, $keluar) {
+        $hasil = $baris->mapWithKeys(function ($r) use ($terima, $keluar) {
             $k = $r->id_unit.'-'.$r->id_akun;
             $t = $terima[$k] ?? null;
             $e = $keluar[$k] ?? null;
@@ -78,10 +81,42 @@ class RealisasiPembiayaanService
                 'id_unit' => (int) $r->id_unit, 'kode_unit' => $r->kode_unit, 'nama_unit' => $r->nama_unit,
                 'id_akun' => (int) $r->id_akun, 'kode_akun' => $r->kode_akun, 'nama_akun' => $r->nama_akun,
                 'id_dpa_rincian' => (int) $r->id_dpa_rincian, 'uraian' => $r->uraian, 'anggaran' => $anggaran,
-                'penerimaan' => $penerimaan, 'realisasi' => $realisasi, 'proses' => $proses, 'sisa' => $sisa,
-                'tersedia' => bccomp($sisa, '0', 2) > 0 ? $sisa : '0.00',
+                'id_skpd' => (int) $r->id_skpd, 'penerimaan' => $penerimaan, 'realisasi' => $realisasi, 'proses' => $proses, 'sisa' => $sisa,
             ]];
         });
+
+        // posisi SPD pengeluaran pembiayaan per SKPD-akun
+        $pakai = [];
+        foreach ($hasil as $h) {
+            if (! $h['penerimaan']) {
+                $k = $h['id_skpd'].'-'.$h['id_akun'];
+                $pakai[$k] = bcadd($pakai[$k] ?? '0', bcadd($h['realisasi'], $h['proses'], 2), 2);
+            }
+        }
+        $spd = $pakai ? $this->spd($tahun, $hasil->pluck('id_skpd')->unique()->all(), $per) : [];
+
+        return $hasil->map(function (array $h) use ($pakai, $spd) {
+            if ($h['penerimaan']) {
+                return $h + ['spd' => null, 'sisa_spd' => null, 'tersedia' => '0.00'];
+            }
+            $k = $h['id_skpd'].'-'.$h['id_akun'];
+            $h['spd'] = bcadd($spd[$k] ?? '0', '0', 2);
+            $h['sisa_spd'] = bcsub($h['spd'], $pakai[$k], 2);
+            $batas = bccomp($h['sisa'], $h['sisa_spd'], 2) < 0 ? $h['sisa'] : $h['sisa_spd'];
+            $h['tersedia'] = bccomp($batas, '0', 2) > 0 ? $batas : '0.00';
+
+            return $h;
+        });
+    }
+
+    /** SPD kumulatif sah (level pembiayaan) per "id_skpd-id_akun". @return array<string, string> */
+    private function spd(int $tahun, array $skpd, ?string $per): array
+    {
+        return DB::table('spd_rincian as r')->join('spd as p', 'p.id', '=', 'r.id_spd')
+            ->where('p.tahun_anggaran', $tahun)->whereIn('p.id_unit', $skpd)->whereIn('p.status', SpdService::STATUS_SAH)->whereNull('p.deleted_at')
+            ->where('r.level', 'pembiayaan')->when($per, fn ($q) => $q->where('p.tanggal_otorisasi', '<=', $per))
+            ->groupBy('p.id_unit', 'r.id_akun')->selectRaw("CONCAT(p.id_unit, '-', r.id_akun) AS k, SUM(r.nilai) AS n")
+            ->pluck('n', 'k')->map(fn ($v) => (string) $v)->all();
     }
 
     /** Pengeluaran pembiayaan per "id_unit-id_akun": realisasi (SP2D sah) & proses (SPP aktif belum ber-SP2D sah). */

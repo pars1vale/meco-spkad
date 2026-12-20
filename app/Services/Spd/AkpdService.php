@@ -229,6 +229,7 @@ class AkpdService
         $isi = DB::table('akpd_rincian')->where('id_akpd', $akpd->id)->groupBy('bulan')->selectRaw('bulan, SUM(nilai) AS nilai')->pluck('nilai', 'bulan');
         $spd = DB::table('spd_rincian as r')->join('spd as p', 'p.id', '=', 'r.id_spd')
             ->where('p.id_unit', $akpd->id_unit)->where('p.tahun_anggaran', $akpd->tahun_anggaran)->whereIn('p.status', self::SPD_TERBIT)->whereNull('p.deleted_at')
+            ->where('r.level', '!=', 'pembiayaan')
             ->groupBy('p.periode_bulan_akhir')->selectRaw('p.periode_bulan_akhir AS bulan, SUM(r.nilai) AS nilai')->pluck('nilai', 'bulan');
         if ($akpd->jenis !== self::BELANJA) {
             $spd = collect();

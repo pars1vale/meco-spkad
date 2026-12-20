@@ -31,7 +31,7 @@ use Illuminate\Support\Facades\DB;
  *          kontrak unit (aktif) — pihak ketiga = pihak ketiga kontrak, rincian hanya sub kegiatan kontrak,
  *          Σ SPP kontrak ≤ nilai kontrak; potongan pajak (akun utang PFK 2.x level 6), Σ potongan < nilai SPP.
  *  - LS_PEMBIAYAAN (langkah 12h3): pengeluaran pembiayaan unit pemilik DPA pembiayaan (SKPKD); rincian per rekening 6.2
- *          DPA pembiayaan sah (satu baris per rekening) dibatasi sisa anggaran pembiayaan (RealisasiPembiayaanService);
+ *          DPA pembiayaan sah (satu baris per rekening) dibatasi sisa anggaran pembiayaan & sisa SPD pembiayaan (12h4);
  *          pihak ketiga wajib, dokumen dasar (jenis, nomor, tanggal) wajib, tanpa kontrak.
  *  nilai SPP = Σ rincian (selain UP).
  *
@@ -235,6 +235,7 @@ class SppService extends MasterDataService
                 'kode_sub_kegiatan' => 'Pembiayaan', 'nama_sub_kegiatan' => 'Pengeluaran pembiayaan',
                 'kode_akun' => $r['kode_akun'], 'nama_akun' => $r['nama_akun'], 'uraian' => $r['uraian'],
                 'pagu' => $r['anggaran'], 'realisasi' => $r['realisasi'], 'outstanding' => $r['proses'], 'sisa' => $r['sisa'], 'tersedia' => $r['tersedia'],
+                'spd' => $r['spd'], 'sisa_spd' => $r['sisa_spd'],
             ]]);
     }
 
@@ -249,6 +250,9 @@ class SppService extends MasterDataService
                 $m[] = "Rincian DPA #$id bukan rekening pengeluaran pembiayaan (6.2) DPA pembiayaan sah unit ini.";
             } elseif (bccomp((string) $v, $r['sisa'], 2) > 0) {
                 $m[] = "{$r['kode_akun']} {$r['nama_akun']}: nilai Rp {$this->rupiah((string) $v)} melebihi sisa anggaran pembiayaan Rp {$this->rupiah($r['sisa'])}.";
+            } elseif (bccomp((string) $v, $r['sisa_spd'], 2) > 0) {
+                $m[] = "{$r['kode_akun']} {$r['nama_akun']}: nilai Rp {$this->rupiah((string) $v)} melebihi sisa SPD Rp {$this->rupiah($r['sisa_spd'])}"
+                    ." (SPD kumulatif Rp {$this->rupiah($r['spd'])}).";
             }
         }
 

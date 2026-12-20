@@ -26,6 +26,8 @@ use Illuminate\Support\Facades\DB;
  * yang sah (disahkan BUD/dikunci) pada jadwal SPD. Batas per baris:
  *   akumulasi SPD lain (bukan dibatalkan) + SPD ini ≤ anggaran kas kumulatif s.d. akhir periode ≤ anggaran DPA.
  *   Anggaran kas = AKPD SKPD yang sudah divalidasi BUD pada jadwal SPD (langkah 12i3); bila belum ada, RAK penetapan.
+ * Pengeluaran pembiayaan (langkah 12h4): SPD SKPKD juga memuat rekening 6.2 DPA pembiayaan sah (level 'pembiayaan',
+ * kunci 'b{id_akun}', selalu per rekening). Batasnya anggaran DPA pembiayaan (anggaran kas pembiayaan menyusul 12i5).
  * Kunci baris memakai nomenklatur (unit, sub kegiatan, akun; program/kegiatan) bukan id sub_keg_bl, sehingga
  * akumulasi berlanjut lintas versi jadwal (murni → pergeseran → perubahan).
  *
@@ -113,8 +115,8 @@ class SpdService extends MasterDataService
             $unit = Unit::query()->where('tahun_anggaran', $this->tahun())->whereNull('id_induk')->aksesUnit()->find($data['id_unit'] ?? 0)
                 ?? throw new AturanBisnisException('Unit harus SKPD pada TA aktif dalam cakupan akses Anda.');
             $idUnit = $unit->id;
-            if (! $this->dasarDpa($jadwal->id, $idUnit)->exists()) {
-                throw new AturanBisnisException("SKPD ini belum memiliki DPA belanja yang disahkan pada jadwal \"{$jadwal->nama_jadwal}\".");
+            if (! $this->dasarDpa($jadwal->id, $idUnit)->exists() && ! $this->dasarPembiayaan($jadwal->id, $idUnit)->exists()) {
+                throw new AturanBisnisException("SKPD ini belum memiliki DPA belanja atau pengeluaran pembiayaan yang disahkan pada jadwal \"{$jadwal->nama_jadwal}\".");
             }
             $data += ['id_jadwal' => $jadwal->id, 'tahun_anggaran' => $this->tahun(), 'id_kebijakan_spd' => $k->id, 'tanggal_dibuat' => now()->toDateString()];
         }
@@ -148,6 +150,11 @@ class SpdService extends MasterDataService
             $b['anggaran'] = bcadd($b['anggaran'], (string) $r->anggaran, 2);
             $b['rak'] = bcadd($b['rak'], (string) $r->rak, 2);
             unset($b);
+        }
+        foreach ($this->dasarPembiayaan($spd->id_jadwal, $spd->id_unit)->get() as $r) {
+            $baris['b'.$r->id_akun] = ['kode' => $r->kode_akun, 'nama' => $r->nama_akun, 'id_akun' => (int) $r->id_akun, 'pembiayaan' => true,
+                'grup' => ['Pengeluaran Pembiayaan'], 'urut' => '~', 'anggaran' => bcadd((string) $r->anggaran, '0', 2),
+                'rak' => bcadd((string) $r->anggaran, '0', 2), 'akumulasi' => '0.00', 'nilai' => '0.00'];
         }
 
         foreach ($this->akumulasi($spd, $level) as $kunci => $nilai) {
@@ -207,6 +214,12 @@ class SpdService extends MasterDataService
                 $b['nilai'] = bcadd($v, '0', 2);
                 if ($pesan = self::pesanBatas($b, $tabel['sumber'])) {
                     throw new AturanBisnisException($pesan);
+                }
+                if ($b['pembiayaan'] ?? false) {
+                    $simpan[] = ['id_spd' => $spd->id, 'level' => 'pembiayaan', 'id_program' => null, 'id_kegiatan' => null, 'id_sub_keg_bl' => null,
+                        'id_akun' => $b['id_akun'], 'nilai' => $b['nilai'], 'created_at' => now(), 'updated_at' => now()];
+
+                    continue;
                 }
                 $simpan[] = ['id_spd' => $spd->id, 'level' => $tabel['level'], 'id_program' => $b['id_program'] ?? null, 'id_kegiatan' => $b['id_kegiatan'] ?? null,
                     'id_sub_keg_bl' => $b['ref_sub_keg_bl'] ?? null, 'id_akun' => $b['id_akun'] ?? null, 'nilai' => $b['nilai'],
@@ -352,6 +365,18 @@ class SpdService extends MasterDataService
                 a.id AS id_akun, a.kode_akun, a.nama_akun, SUM(r.total_harga) AS anggaran, SUM(COALESCE(rak.nilai, 0)) AS rak');
     }
 
+    /** Rekening pengeluaran pembiayaan (6.2) DPA pembiayaan sah SKPD (dan sub unitnya) pada jadwal, per akun. */
+    private function dasarPembiayaan(int $idJadwal, int $idUnit): \Illuminate\Database\Query\Builder
+    {
+        return DB::table('dpa as d')->join('dpa_rincian as r', 'r.id_dpa', '=', 'd.id')->join('unit as u', 'u.id', '=', 'd.id_unit')
+            ->join('akun as a', 'a.id', '=', 'r.id_akun')
+            ->where('d.id_jadwal', $idJadwal)->where('d.jenis', 'pembiayaan')->whereIn('d.status', DpaService::STATUS_SAH)->whereNull('d.deleted_at')
+            ->where('a.kode_akun', 'like', '6.2%')
+            ->where(fn ($q) => $q->where('u.id', $idUnit)->orWhere('u.id_induk', $idUnit))
+            ->groupBy('a.id', 'a.kode_akun', 'a.nama_akun')->orderBy('a.kode_akun')
+            ->selectRaw('a.id AS id_akun, a.kode_akun, a.nama_akun, SUM(r.total_harga) AS anggaran');
+    }
+
     /** Akumulasi SPD lain SKPD ini (bukan dibatalkan, semua jadwal TA) per kunci baris. @return array<string, string> */
     private function akumulasi(Spd $spd, string $level): array
     {
@@ -359,7 +384,7 @@ class SpdService extends MasterDataService
         $rows = DB::table('spd_rincian as r')->join('spd as p', 'p.id', '=', 'r.id_spd')
             ->leftJoin('sub_keg_bl as s', 's.id', '=', 'r.id_sub_keg_bl')
             ->where('p.id_unit', $spd->id_unit)->where('p.tahun_anggaran', $spd->tahun_anggaran)
-            ->where('p.status', '!=', 'dibatalkan')->whereNull('p.deleted_at')->where('p.id', '!=', $spd->id)->where('r.level', $level)
+            ->where('p.status', '!=', 'dibatalkan')->whereNull('p.deleted_at')->where('p.id', '!=', $spd->id)->whereIn('r.level', [$level, 'pembiayaan'])
             ->get(['r.*', 's.id_unit as s_unit', 's.id_sub_kegiatan as s_sub']);
         foreach ($rows as $r) {
             $k = self::kunciRincian($level, $r, $spd->id_unit);
@@ -384,6 +409,10 @@ class SpdService extends MasterDataService
     /** Kunci baris dari spd_rincian (dengan s_unit, s_sub dari sub_keg_bl rujukan). */
     public static function kunciRincian(string $level, object $r, int $idUnit): string
     {
+        if (($r->level ?? null) === 'pembiayaan') {
+            return 'b'.$r->id_akun;
+        }
+
         return match ($level) {
             'unit' => 'u',
             'program' => 'p'.$r->id_program,

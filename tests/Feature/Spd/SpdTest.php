@@ -77,7 +77,7 @@ class SpdTest extends DpaTestCase
 
         // header: SKPD wajib punya DPA; satu SPD aktif per SKPD-periode-jadwal
         $this->kirim('POST', '/spd', ['id_unit' => $this->unitB, 'urutan_periode' => 1, 'bulan_terbit' => 1], $this->penyusun)->assertUnprocessable()
-            ->assertJsonPath('message', 'SKPD ini belum memiliki DPA belanja yang disahkan pada jadwal "Renja 2026".');
+            ->assertJsonPath('message', 'SKPD ini belum memiliki DPA belanja atau pengeluaran pembiayaan yang disahkan pada jadwal "Renja 2026".');
         $id = $this->buatSpd(1);
         $this->kirim('POST', '/spd', ['id_unit' => $this->unitA, 'urutan_periode' => 1, 'bulan_terbit' => 2], $this->penyusun)->assertUnprocessable();
         $this->assertSame([1, 3, 'triwulan'], [Spd::find($id)->periode_bulan_awal, Spd::find($id)->periode_bulan_akhir, Spd::find($id)->jenis_periode]);
