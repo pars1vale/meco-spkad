@@ -5,10 +5,12 @@ namespace Tests\Feature\Spd;
 use App\Models\Spd\KebijakanSpd;
 use App\Models\Spd\PenerbitanSpd;
 use App\Models\Spd\PeriodeSpd;
+use App\Models\Spd\Spd;
+use App\Services\Spd\SpdService;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Dpa\DpaTestCase;
 
-/** Langkah 12i1–12i2: AKPD belanja — daftar SKPD, buka (RAK penetapan disalin), perbaikan grid; hak akses Kuasa BUD / BUD. */
+/** Langkah 12i1–12i3: AKPD belanja — daftar SKPD, buka (RAK penetapan disalin), perbaikan grid, kunci & validasi, SPD membaca AKPD tervalidasi. */
 class AkpdTest extends DpaTestCase
 {
     public function test_daftar_dan_buka_akpd(): void
@@ -109,5 +111,62 @@ class AkpdTest extends DpaTestCase
         DB::table('akpd')->update(['status' => 'dikunci']);
         $this->kirim('PUT', $url, ['nilai' => [$r->id => [1 => $total]]], $kb)->assertStatus(422)->assertJsonFragment(['message' => 'Dokumen berstatus "dikunci" tidak dapat diubah.']);
         $this->halaman($url, $kb)->assertOk()->assertSee('id="akpd_baca"', false);
+    }
+
+    public function test_kunci_validasi_dan_spd_memakai_akpd(): void
+    {
+        $kb = $this->userUnit('kuasa-bud', $this->unitB);
+        $this->dpaAktif();
+        $this->kirim('POST', '/spd/akpd/buka/'.$this->unitA, user: $kb)->assertOk();
+        $akpd = (int) DB::table('akpd')->value('id');
+        $r = DB::table('dpa_rincian')->whereNotNull('id_rincian_asal')->sole();
+        $total = bcadd((string) $r->total_harga, '0', 2);
+        $aksi = fn (string $a, array $d = [], $u = null) => $this->kirim('POST', "/spd/akpd/$akpd/aksi/$a", $d, $u ?? $kb);
+        $status = fn () => DB::table('akpd')->value('status');
+
+        // SPD draft triwulan I: sebelum AKPD divalidasi batasnya RAK penetapan
+        $k = KebijakanSpd::query()->create(['tahun_anggaran' => self::TAHUN, 'id_periode_spd' => PeriodeSpd::where('nama_periode_spd', 'Triwulan')->value('id'),
+            'id_penerbitan_spd' => PenerbitanSpd::where('nama_penerbitan_spd', 'Per Sub Kegiatan')->value('id')]);
+        $spd = Spd::query()->forceCreate(['id_jadwal' => $this->jadwal, 'tahun_anggaran' => self::TAHUN, 'id_kebijakan_spd' => $k->id, 'id_unit' => $this->unitA,
+            'tanggal_dibuat' => '2026-01-02', 'bulan_terbit' => 1, 'jenis_periode' => 'triwulan', 'urutan_periode' => 1, 'periode_bulan_awal' => 1,
+            'periode_bulan_akhir' => 3, 'status' => 'draft']);
+        $rakTw1 = bcadd((string) DB::table('rak_rincian')->where('bulan', '<=', 3)->sum('nilai'), '0', 2);
+        $tabel = fn () => app(SpdService::class)->rincianTabel($spd->fresh());
+        $this->assertSame(['RAK', $rakTw1], [$tabel()['sumber'], $tabel()['total']['rak']]);
+
+        // kunci menuntut Σ AKPD = anggaran
+        DB::table('akpd_rincian')->where('id', DB::table('akpd_rincian')->min('id'))->decrement('nilai', 1);
+        $aksi('kunci')->assertStatus(422)->assertJsonFragment(['message' => 'Masih ada 1 rincian yang Σ AKPD belum sama dengan anggaran DPA.']);
+        $this->kirim('PUT', "/spd/akpd/$akpd/rincian", ['nilai' => [$r->id => [1 => $total]]], $kb)->assertOk();
+        $aksi('kunci')->assertOk()->assertJsonFragment(['message' => 'AKPD dikunci.']);
+        $this->assertSame('dikunci', $status());
+        $this->halaman("/spd/akpd/$akpd/rincian", $kb)->assertSee('data-aksi="buka-ulang"', false)->assertDontSee('data-aksi="validasi"', false);
+
+        // validasi hanya BUD; buka ulang wajib alasan
+        $aksi('validasi')->assertStatus(422)->assertJsonFragment(['message' => 'Anda tidak memiliki hak untuk aksi "validasi".']);
+        $aksi('buka-ulang')->assertStatus(422)->assertJsonFragment(['message' => 'Alasan wajib diisi.']);
+        $aksi('buka-ulang', ['alasan' => 'Revisi bulan Juli'])->assertOk();
+        $this->assertSame(['dibuka', 'Revisi bulan Juli'], [$status(), DB::table('akpd')->value('alasan')]);
+        $aksi('kunci')->assertOk();
+        $this->halaman("/spd/akpd/$akpd/rincian", $this->bud)->assertSee('data-aksi="validasi"', false);
+        $aksi('validasi', u: $this->bud)->assertOk()->assertJsonFragment(['message' => 'AKPD divalidasi; SPD SKPD ini kini memakai AKPD sebagai batas anggaran kas.']);
+        $this->assertSame('divalidasi', $status());
+        $this->assertDatabaseHas('approval_log', ['dokumen_type' => 'akpd', 'dokumen_id' => $akpd, 'langkah' => 'validasi', 'status_dari' => 'dikunci', 'status_ke' => 'divalidasi']);
+
+        // SPD kini memakai AKPD tervalidasi (seluruh anggaran di Januari)
+        $this->assertSame(['AKPD', $total], [$tabel()['sumber'], $tabel()['total']['rak']]);
+        $this->halaman("/spd/{$spd->id}/rincian", $this->bud)->assertOk()->assertSee('Batas (AKPD kumulatif − akumulasi)');
+        $this->halaman("/spd/akpd/$akpd/rincian", $kb)->assertSee('id="akpd_dipakai_spd"', false);
+
+        // rekap per bulan
+        $rekap = $this->halaman('/spd/akpd?tampil=bulan', $kb)->assertOk()->assertSee('id="akpd_rekap_bulan"', false)->viewData('perBulan');
+        $b = $rekap['baris']->sole();
+        $this->assertSame(['AKPD', $total, '0.00', $total], [$b['sumber'], $b['bulan'][1], $b['bulan'][2], $b['jumlah']]);
+
+        // batal validasi: SPD kembali ke RAK; kunci ditolak bila jadwal bukan lagi DPA aktif
+        $aksi('batal-validasi', ['alasan' => 'Pergeseran'], $this->bud)->assertOk();
+        $this->assertSame(['dibuka', 'RAK'], [$status(), $tabel()['sumber']]);
+        DB::table('jadwal')->where('id', $this->jadwal)->update(['is_dpa_aktif' => false]);
+        $aksi('kunci')->assertStatus(422)->assertJsonFragment(['message' => 'Jadwal AKPD ini bukan lagi jadwal DPA aktif. Buka AKPD pada jadwal DPA aktif.']);
     }
 }

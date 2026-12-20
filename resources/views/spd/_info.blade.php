@@ -14,5 +14,5 @@
       <strong class="text-danger">belum diatur</strong> <span class="fs-7">(menu SPD → Kebijakan SPD)</span>
     @endif
   </div>
-  <div class="text-muted fs-7 align-self-center">Batas: SPD kumulatif ≤ anggaran kas (RAK) kumulatif s.d. akhir periode ≤ anggaran DPA.</div>
+  <div class="text-muted fs-7 align-self-center">Batas: SPD kumulatif ≤ anggaran kas kumulatif s.d. akhir periode ≤ anggaran DPA. Anggaran kas = AKPD tervalidasi BUD, atau RAK penetapan bila AKPD SKPD belum divalidasi.</div>
 </div>

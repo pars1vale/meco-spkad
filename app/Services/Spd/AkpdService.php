@@ -27,6 +27,10 @@ use Illuminate\Support\Facades\DB;
  *  - bagi rata per sub kegiatan / rincian ke bulan pelaksanaan sub kegiatan (sama dengan RakService::rata)
  *  - AKPD kumulatif s.d. akhir periode tiap SPD yang sudah diajukan/diotorisasi/dikunci (pada level kebijakan SPD)
  *    tidak boleh lebih kecil dari SPD kumulatif s.d. periode itu
+ *
+ * Kunci & validasi (12i3): kunci (Kuasa BUD / BUD) dan validasi (BUD) mensyaratkan jadwal AKPD masih DPA aktif, seluruh
+ * rincian Σ AKPD = anggaran, dan tidak ada SPD terbit yang melebihi AKPD. Buka ulang / batal validasi wajib alasan.
+ * AKPD divalidasi menjadi batas anggaran kas SPD SKPD itu (SpdService::dasarDpa); selainnya SPD memakai RAK penetapan.
  */
 class AkpdService
 {
@@ -38,6 +42,9 @@ class AkpdService
 
     /** SPD yang sudah mengikat anggaran kas: tidak boleh dilampaui ke bawah oleh perbaikan AKPD. */
     public const SPD_TERBIT = ['diajukan', 'diotorisasi_bud', 'dikunci'];
+
+    /** Aksi alur setelah dibuka (config/dokumen_workflow.php 'akpd'). */
+    public const AKSI = ['kunci', 'buka-ulang', 'validasi', 'batal-validasi'];
 
     public const BULAN = [1 => 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
@@ -369,6 +376,79 @@ class AkpdService
         }
 
         return $masalah;
+    }
+
+    /** @return array<int, string> aksi alur yang tersedia bagi user (status & permission). */
+    public function aksiTersedia(Akpd $akpd): array
+    {
+        return $this->workflow->aksiTersedia($akpd);
+    }
+
+    /** Jalankan aksi alur AKPD (kunci, buka-ulang, validasi, batal-validasi). */
+    public function jalankan(Akpd $akpd, string $aksi, ?string $alasan = null): Akpd
+    {
+        if (! in_array($aksi, self::AKSI, true)) {
+            throw new AturanBisnisException('Aksi AKPD tidak dikenal.');
+        }
+
+        return $this->workflow->jalankan($akpd, $aksi, $alasan, function (Akpd $a) use ($aksi) {
+            if (in_array($aksi, ['kunci', 'validasi'], true)) {
+                $this->pastikanLengkap($a);
+            }
+        });
+    }
+
+    /** Syarat kunci & validasi: jadwal masih DPA aktif, Σ AKPD tiap rincian = anggaran, tidak ada SPD terbit yang melebihi AKPD. */
+    public function pastikanLengkap(Akpd $akpd): void
+    {
+        if ($this->jadwal($akpd->tahun_anggaran)?->id !== $akpd->id_jadwal) {
+            throw new AturanBisnisException('Jadwal AKPD ini bukan lagi jadwal DPA aktif. Buka AKPD pada jadwal DPA aktif.');
+        }
+        $m = $this->masalah($akpd);
+        if ($m['jumlah_rincian']) {
+            throw new AturanBisnisException("Masih ada {$m['jumlah_rincian']} rincian yang Σ AKPD belum sama dengan anggaran DPA.");
+        }
+        if ($m['spd']) {
+            throw new AturanBisnisException('AKPD lebih kecil dari SPD yang sudah terbit: '.implode('; ', array_slice($m['spd'], 0, 5)).'.');
+        }
+    }
+
+    /**
+     * Tambahkan rencana kas per bulan ke baris daftar(): AKPD bila sudah dibuka, selainnya RAK penetapan.
+     *
+     * @param  Collection<int, array<string, mixed>>  $baris
+     * @return array{baris: Collection<int, array<string, mixed>>, total: array<int, string>}
+     */
+    public function perBulan(Collection $baris, int $tahun): array
+    {
+        $jadwal = $this->jadwal($tahun);
+        if ($jadwal === null || $baris->isEmpty()) {
+            return ['baris' => collect(), 'total' => array_fill_keys(array_keys(self::BULAN), '0.00')];
+        }
+        $rak = $this->dasar($jadwal->id)->join('rak_rincian as k', 'k.id_rincian', '=', 'r.id_rincian_asal')
+            ->whereIn(DB::raw('COALESCE(u.id_induk, u.id)'), $baris->pluck('id_unit'))
+            ->groupBy(DB::raw('COALESCE(u.id_induk, u.id)'), 'k.bulan')
+            ->selectRaw('COALESCE(u.id_induk, u.id) AS id_skpd, k.bulan, SUM(k.nilai) AS nilai')->get()
+            ->groupBy('id_skpd')->map(fn ($c) => $c->pluck('nilai', 'bulan'));
+        $akpd = DB::table('akpd_rincian')->whereIn('id_akpd', $baris->pluck('id_akpd')->filter())
+            ->groupBy('id_akpd', 'bulan')->selectRaw('id_akpd, bulan, SUM(nilai) AS nilai')->get()
+            ->groupBy('id_akpd')->map(fn ($c) => $c->pluck('nilai', 'bulan'));
+
+        $total = array_fill_keys(array_keys(self::BULAN), '0.00');
+        $hasil = $baris->map(function (array $b) use ($rak, $akpd, &$total) {
+            $sumber = $b['id_akpd'] ? ($akpd[$b['id_akpd']] ?? collect()) : ($rak[$b['id_unit']] ?? collect());
+            $b['sumber'] = $b['id_akpd'] ? 'AKPD' : 'RAK';
+            $b['bulan'] = [];
+            foreach (array_keys(self::BULAN) as $m) {
+                $b['bulan'][$m] = self::uang($sumber[$m] ?? 0);
+                $total[$m] = bcadd($total[$m], $b['bulan'][$m], 2);
+            }
+            $b['jumlah'] = array_reduce($b['bulan'], fn ($a, $v) => bcadd($a, $v, 2), '0.00');
+
+            return $b;
+        });
+
+        return ['baris' => $hasil, 'total' => $total];
     }
 
     /** Selisih anggaran DPA − AKPD SKPD (untuk pesan setelah dibuka). */

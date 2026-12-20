@@ -21,6 +21,8 @@ Route::prefix('spd')->name('spd.')->group(function () {
         Route::get('{id}/rincian', 'rincian')->whereNumber('id')->middleware('permission:akpd.view')->name('rincian');
         Route::put('{id}/rincian', 'simpan')->whereNumber('id')->middleware('permission:akpd.edit')->name('simpan');
         Route::post('{id}/bagi-rata', 'bagiRata')->whereNumber('id')->middleware('permission:akpd.edit')->name('bagi-rata');
+        Route::post('{id}/aksi/{aksi}', 'aksi')->whereNumber('id')->where('aksi', 'kunci|buka-ulang|validasi|batal-validasi')
+            ->middleware('permission:akpd.kunci|akpd.buka|akpd.validasi')->name('aksi');
     });
 
     Route::prefix('otorisasi')->name('otorisasi.')->controller(OtorisasiSpdController::class)->middleware('permission:spd.otorisasi')->group(function () {

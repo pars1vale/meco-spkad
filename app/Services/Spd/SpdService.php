@@ -5,6 +5,7 @@ namespace App\Services\Spd;
 use App\Exceptions\AturanBisnisException;
 use App\Models\Organisasi\Unit;
 use App\Models\Penjadwalan\Jadwal;
+use App\Models\Spd\Akpd;
 use App\Models\Spd\Spd;
 use App\Services\Dpa\DpaService;
 use App\Services\Kepegawaian\PejabatService;
@@ -23,7 +24,8 @@ use Illuminate\Support\Facades\DB;
  *
  * Rincian diisi pada level penerbitan kebijakan (SKPD/program/kegiatan/sub kegiatan/rekening), dari DPA belanja
  * yang sah (disahkan BUD/dikunci) pada jadwal SPD. Batas per baris:
- *   akumulasi SPD lain (bukan dibatalkan) + SPD ini ≤ RAK kumulatif s.d. akhir periode ≤ anggaran DPA.
+ *   akumulasi SPD lain (bukan dibatalkan) + SPD ini ≤ anggaran kas kumulatif s.d. akhir periode ≤ anggaran DPA.
+ *   Anggaran kas = AKPD SKPD yang sudah divalidasi BUD pada jadwal SPD (langkah 12i3); bila belum ada, RAK penetapan.
  * Kunci baris memakai nomenklatur (unit, sub kegiatan, akun; program/kegiatan) bukan id sub_keg_bl, sehingga
  * akumulasi berlanjut lintas versi jadwal (murni → pergeseran → perubahan).
  *
@@ -131,13 +133,14 @@ class SpdService extends MasterDataService
     /**
      * Baris rincian pada level kebijakan untuk SPD ini.
      *
-     * @return array{level: string, baris: array<string, array<string, mixed>>, total: array<string, string>}
+     * @return array{level: string, baris: array<string, array<string, mixed>>, total: array<string, string>, sumber: string}
      */
     public function rincianTabel(Spd $spd): array
     {
         $level = $this->levelSpd($spd);
         $baris = [];
 
+        $sumber = $this->sumberKas($spd->id_jadwal, $spd->id_unit);
         foreach ($this->dasarDpa($spd->id_jadwal, $spd->id_unit, $spd->periode_bulan_akhir)->get() as $r) {
             $kunci = self::kunci($level, $r);
             $b = &$baris[$kunci];
@@ -173,7 +176,7 @@ class SpdService extends MasterDataService
         unset($b);
         uasort($baris, fn ($a, $b) => [$a['urut'] ?? '', $a['kode']] <=> [$b['urut'] ?? '', $b['kode']]);
 
-        return ['level' => $level, 'baris' => $baris, 'total' => $total];
+        return ['level' => $level, 'baris' => $baris, 'total' => $total, 'sumber' => $sumber];
     }
 
     /**
@@ -202,7 +205,7 @@ class SpdService extends MasterDataService
                     throw new AturanBisnisException('Baris rincian tidak ditemukan pada DPA SKPD ini.');
                 }
                 $b['nilai'] = bcadd($v, '0', 2);
-                if ($pesan = self::pesanBatas($b)) {
+                if ($pesan = self::pesanBatas($b, $tabel['sumber'])) {
                     throw new AturanBisnisException($pesan);
                 }
                 $simpan[] = ['id_spd' => $spd->id, 'level' => $tabel['level'], 'id_program' => $b['id_program'] ?? null, 'id_kegiatan' => $b['id_kegiatan'] ?? null,
@@ -237,7 +240,7 @@ class SpdService extends MasterDataService
         foreach ($tabel['baris'] as $b) {
             if ($b['hilang'] ?? false) {
                 $masalah[] = 'Ada rincian yang tidak lagi terdapat pada DPA; simpan ulang rincian.';
-            } elseif ($pesan = self::pesanBatas($b)) {
+            } elseif ($pesan = self::pesanBatas($b, $tabel['sumber'])) {
                 $masalah[] = $pesan;
             }
         }
@@ -306,12 +309,30 @@ class SpdService extends MasterDataService
         return KebijakanSpdService::level($spd->kebijakanSpd()->with('penerbitanSpd')->firstOrFail()->penerbitanSpd);
     }
 
+    /** Sumber anggaran kas SKPD pada jadwal: 'AKPD' bila AKPD belanja sudah divalidasi BUD, selainnya 'RAK'. */
+    public function sumberKas(int $idJadwal, int $idUnit): string
+    {
+        return $this->akpdValid($idJadwal, $idUnit) ? 'AKPD' : 'RAK';
+    }
+
+    private function akpdValid(int $idJadwal, int $idUnit): ?int
+    {
+        $id = Akpd::query()->where('id_jadwal', $idJadwal)->where('id_unit', $idUnit)->where('jenis', AkpdService::JENIS)
+            ->where('status', 'divalidasi')->value('id');
+
+        return $id === null ? null : (int) $id;
+    }
+
     /**
-     * Baris DPA belanja sah SKPD (dan sub unitnya) pada jadwal, per sub kegiatan & akun, + RAK kumulatif s.d. $bulan.
+     * Baris DPA belanja sah SKPD (dan sub unitnya) pada jadwal, per sub kegiatan & akun, + anggaran kas kumulatif s.d. $bulan
+     * (kolom rak): AKPD tervalidasi per rincian DPA bila ada, selainnya RAK penetapan per rincian asal.
      */
     private function dasarDpa(int $idJadwal, int $idUnit, int $bulan = 12): \Illuminate\Database\Query\Builder
     {
-        $rak = DB::table('rak_rincian')->where('bulan', '<=', $bulan)->groupBy('id_rincian')->selectRaw('id_rincian, SUM(nilai) AS nilai');
+        $akpd = $this->akpdValid($idJadwal, $idUnit);
+        $rak = $akpd
+            ? DB::table('akpd_rincian')->where('id_akpd', $akpd)->where('bulan', '<=', $bulan)->groupBy('id_dpa_rincian')->selectRaw('id_dpa_rincian AS kunci, SUM(nilai) AS nilai')
+            : DB::table('rak_rincian')->where('bulan', '<=', $bulan)->groupBy('id_rincian')->selectRaw('id_rincian AS kunci, SUM(nilai) AS nilai');
 
         return DB::table('dpa as d')
             ->join('dpa_rincian as r', 'r.id_dpa', '=', 'd.id')
@@ -321,7 +342,7 @@ class SpdService extends MasterDataService
             ->join('kegiatan as kg', 'kg.id', '=', 'sk.id_kegiatan')
             ->join('program as pg', 'pg.id', '=', 'kg.id_program')
             ->join('akun as a', 'a.id', '=', 'r.id_akun')
-            ->leftJoinSub($rak, 'rak', 'rak.id_rincian', '=', 'r.id_rincian_asal')
+            ->leftJoinSub($rak, 'rak', 'rak.kunci', '=', $akpd ? 'r.id' : 'r.id_rincian_asal')
             ->where('d.id_jadwal', $idJadwal)->where('d.jenis', 'belanja')->whereIn('d.status', DpaService::STATUS_SAH)->whereNull('d.deleted_at')
             ->where(fn ($q) => $q->where('u.id', $idUnit)->orWhere('u.id_induk', $idUnit))
             ->groupBy('s.id', 's.id_unit', 'u.kode_unit', 'u.nama_unit', 's.id_sub_kegiatan', 'sk.kode_lengkap', 'sk.nama_sub_kegiatan',
@@ -391,7 +412,7 @@ class SpdService extends MasterDataService
         };
     }
 
-    private static function pesanBatas(array $b): ?string
+    private static function pesanBatas(array $b, string $sumber = 'RAK'): ?string
     {
         $rp = fn ($v) => 'Rp '.number_format((float) $v, 2, ',', '.');
         $kumulatif = bcadd($b['akumulasi'], $b['nilai'], 2);
@@ -399,7 +420,7 @@ class SpdService extends MasterDataService
             return sprintf('%s %s: SPD kumulatif %s melebihi anggaran DPA %s.', $b['kode'], $b['nama'], $rp($kumulatif), $rp($b['anggaran']));
         }
         if (bccomp($kumulatif, $b['rak'], 2) > 0) {
-            return sprintf('%s %s: SPD kumulatif %s melebihi anggaran kas (RAK) kumulatif s.d. akhir periode %s.', $b['kode'], $b['nama'], $rp($kumulatif), $rp($b['rak']));
+            return sprintf('%s %s: SPD kumulatif %s melebihi anggaran kas (%s) kumulatif s.d. akhir periode %s.', $b['kode'], $b['nama'], $rp($kumulatif), $sumber, $rp($b['rak']));
         }
 
         return null;

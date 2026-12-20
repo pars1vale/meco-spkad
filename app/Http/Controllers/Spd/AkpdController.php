@@ -13,6 +13,20 @@ use Illuminate\Validation\Rule;
 /** Langkah 12i: Anggaran Kas Pemerintah Daerah (AKPD) belanja. Daftar SKPD, buka AKPD per SKPD, grid perbaikan per sub kegiatan. */
 class AkpdController extends Controller
 {
+    /** Tombol aksi alur di halaman rincian. */
+    public const AKSI = [
+        'kunci' => ['label' => 'Kunci', 'warna' => 'warning', 'konfirmasi' => 'AKPD dikunci dan tidak dapat diubah lagi sampai dibuka ulang.', 'alasan' => false],
+        'buka-ulang' => ['label' => 'Buka ulang', 'warna' => 'light', 'konfirmasi' => 'AKPD dibuka kembali untuk diperbaiki.', 'alasan' => true],
+        'validasi' => ['label' => 'Validasi', 'warna' => 'success', 'konfirmasi' => 'AKPD divalidasi dan menjadi batas anggaran kas SPD SKPD ini.', 'alasan' => false],
+        'batal-validasi' => ['label' => 'Batal validasi', 'warna' => 'light-danger', 'konfirmasi' => 'Validasi dibatalkan; AKPD kembali dibuka dan SPD kembali memakai RAK penetapan.', 'alasan' => true],
+    ];
+
+    public const PESAN = [
+        'kunci' => 'AKPD dikunci.', 'buka-ulang' => 'AKPD dibuka ulang.',
+        'validasi' => 'AKPD divalidasi; SPD SKPD ini kini memakai AKPD sebagai batas anggaran kas.',
+        'batal-validasi' => 'Validasi AKPD dibatalkan; AKPD dibuka kembali.',
+    ];
+
     public function __construct(private readonly AkpdService $akpd) {}
 
     public function index(Request $request): View
@@ -20,13 +34,17 @@ class AkpdController extends Controller
         $f = $request->validate([
             'status' => ['nullable', Rule::in(array_keys(AkpdService::STATUS))],
             'q' => 'nullable|string|max:100',
+            'tampil' => ['nullable', Rule::in(['ringkas', 'bulan'])],
         ]);
         $tahun = (int) session('tahun_anggaran', now()->year);
         $semua = $this->akpd->daftar($request->user(), $tahun);
         $hasil = empty($f['status']) && empty($f['q']) ? $semua : $this->akpd->daftar($request->user(), $tahun, $f);
 
+        $bulan = ($f['tampil'] ?? '') === 'bulan' ? $this->akpd->perBulan($hasil['baris'], $tahun) : null;
+
         return view('spd.akpd.index', $hasil + [
             'f' => $f,
+            'perBulan' => $bulan,
             'jadwal' => $this->akpd->jadwal($tahun),
             'ringkas' => $this->akpd->ringkasStatus($semua['baris']),
             'bolehBuka' => $request->user()->can('akpd.buka'),
@@ -61,6 +79,7 @@ class AkpdController extends Controller
             'bulanan' => $this->akpd->bulanan($akpd),
             'masalah' => $this->akpd->masalah($akpd),
             'boleh' => $boleh,
+            'aksi' => collect($this->akpd->aksiTersedia($akpd))->mapWithKeys(fn ($a) => [$a => self::AKSI[$a] + ['url' => route('spd.akpd.aksi', [$akpd->id, $a])]])->all(),
             'js' => [
                 'csrf' => csrf_token(),
                 'url' => ['simpan' => route('spd.akpd.simpan', $akpd->id), 'bagi_rata' => route('spd.akpd.bagi-rata', $akpd->id)],
@@ -82,5 +101,13 @@ class AkpdController extends Controller
         $n = $this->akpd->bagiRata($this->akpd->cari($id), (int) $d['sub'], $d['ids'] ?? null);
 
         return response()->json(['message' => "$n rincian dibagi rata ke bulan pelaksanaan."]);
+    }
+
+    public function aksi(Request $request, int $id, string $aksi): JsonResponse
+    {
+        $alasan = $request->validate(['alasan' => 'nullable|string|max:1000'])['alasan'] ?? null;
+        $this->akpd->jalankan($this->akpd->cari($id), $aksi, $alasan);
+
+        return response()->json(['message' => self::PESAN[$aksi]]);
     }
 }

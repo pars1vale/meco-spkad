@@ -36,10 +36,21 @@
             </div>
             <div class="text-end">
               <span class="badge badge-light-{{ AkpdService::WARNA[$akpd->status] }} fs-6 mb-4" id="akpd_status">{{ AkpdService::STATUS[$akpd->status] }}</span>
-              <div><a href="{{ route('spd.akpd.index') }}" class="btn btn-light btn-sm">Kembali</a></div>
+              <div class="d-flex flex-wrap justify-content-end gap-2" id="akpd_aksi">
+                @foreach ($aksi as $k => $a)
+                  <button type="button" class="btn btn-sm btn-{{ $a['warna'] }} akpd-aksi" data-aksi="{{ $k }}" data-url="{{ $a['url'] }}" data-label="{{ $a['label'] }}"
+                          data-konfirmasi="{{ $a['konfirmasi'] }}" data-alasan="{{ $a['alasan'] ? 1 : 0 }}">{{ $a['label'] }}</button>
+                @endforeach
+                <a href="{{ route('spd.akpd.index') }}" class="btn btn-light btn-sm">Kembali</a>
+              </div>
             </div>
           </div>
 
+          @if ($akpd->status === 'divalidasi')
+            <div class="notice bg-light-success rounded border-success border border-dashed p-4 mt-5 fs-6 text-gray-700" id="akpd_dipakai_spd">
+              AKPD ini sudah divalidasi BUD dan menjadi <b>batas anggaran kas SPD</b> SKPD ini.
+            </div>
+          @endif
           <div class="d-flex flex-wrap gap-8 mt-5 fs-6">
             <div><div class="text-muted fs-7">Anggaran DPA</div><div class="fw-bold">{{ $rp($total['anggaran']) }}</div></div>
             <div><div class="text-muted fs-7">RAK penetapan</div><div class="fw-bold">{{ $rp($total['rak']) }}</div></div>
@@ -199,6 +210,32 @@
 
 @push('scripts')
   <script>
+    // aksi alur (kunci, buka ulang, validasi, batal validasi): tersedia juga saat grid hanya-baca
+    (function () {
+      const csrf = {{ Js::from(csrf_token()) }};
+      $('.akpd-aksi').on('click', async function () {
+        const d = this.dataset;
+        const alasan = d.alasan === '1';
+        const r = await Swal.fire({
+          title: d.label + '?', text: d.konfirmasi, icon: alasan ? 'warning' : 'question',
+          input: alasan ? 'textarea' : undefined, inputPlaceholder: 'Alasan (wajib)',
+          inputValidator: alasan ? (v) => (!v || !v.trim() ? 'Alasan wajib diisi.' : undefined) : undefined,
+          showCancelButton: true, confirmButtonText: 'Ya, lanjutkan', cancelButtonText: 'Batal', buttonsStyling: false,
+          customClass: { confirmButton: 'btn btn-primary', cancelButton: 'btn btn-active-light' },
+        });
+        if (!r.isConfirmed) return;
+        $('.akpd-aksi').prop('disabled', true);
+        try {
+          const res = await fetch(d.url, { method: 'POST', body: JSON.stringify(alasan ? { alasan: r.value } : {}),
+            headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf } });
+          const json = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error((json.errors ? Object.values(json.errors)[0][0] : null) || json.message || `Terjadi kesalahan (${res.status}).`);
+          toastr.success(json.message, 'BERHASIL');
+          setTimeout(() => window.location.reload(), 900);
+        } catch (e) { toastr.error(e.message, 'GAGAL'); $('.akpd-aksi').prop('disabled', false); }
+      });
+    })();
+
     (function () {
       const cfg = {{ Js::from($js) }};
       const $t = $('#akpd_grid');

@@ -46,11 +46,53 @@
                 @foreach (AkpdService::STATUS as $k => $l)<option value="{{ $k }}" @selected(($f['status'] ?? '') === $k)>{{ $l }}</option>@endforeach
               </select>
               <input type="text" name="q" class="form-control form-control-sm w-250px" value="{{ $f['q'] ?? '' }}" placeholder="Cari kode / nama SKPD">
+              <input type="hidden" name="tampil" value="{{ $perBulan ? 'bulan' : '' }}">
               <button class="btn btn-sm btn-light-primary">Terapkan</button>
               @if (! empty($f['status']) || ! empty($f['q']))<a href="{{ route('spd.akpd.index') }}" class="btn btn-sm btn-light">Reset</a>@endif
             </form>
           </div>
           <div class="card-body pt-0">
+            <ul class="nav nav-tabs nav-line-tabs mb-5 fs-6" id="akpd_tampil">
+              <li class="nav-item"><a class="nav-link {{ $perBulan ? '' : 'active' }}" href="{{ route('spd.akpd.index', array_filter(['status' => $f['status'] ?? null, 'q' => $f['q'] ?? null])) }}">Ringkasan</a></li>
+              <li class="nav-item"><a class="nav-link {{ $perBulan ? 'active' : '' }}" href="{{ route('spd.akpd.index', array_filter(['status' => $f['status'] ?? null, 'q' => $f['q'] ?? null, 'tampil' => 'bulan'])) }}">Rekap per bulan</a></li>
+            </ul>
+            @if ($perBulan)
+              <div class="table-responsive">
+                <table class="table table-row-bordered align-middle fs-7 gy-3" id="akpd_rekap_bulan">
+                  <thead>
+                    <tr class="fw-bold text-muted text-uppercase fs-8">
+                      <th class="min-w-250px">SKPD</th>
+                      <th>Sumber</th>
+                      @foreach (AkpdService::BULAN as $s)<th class="text-end min-w-100px">{{ $s }}</th>@endforeach
+                      <th class="text-end min-w-125px">Jumlah</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @forelse ($perBulan['baris'] as $b)
+                      <tr data-unit="{{ $b['id_unit'] }}">
+                        <td><span class="text-muted">{{ $b['kode_unit'] }}</span><br>{{ $b['nama_unit'] }}</td>
+                        <td><span class="badge badge-light-{{ $b['sumber'] === 'AKPD' ? AkpdService::WARNA[$b['status']] : 'secondary' }}"
+                                  title="{{ AkpdService::STATUS[$b['status']] }}">{{ $b['sumber'] }}</span></td>
+                        @foreach ($b['bulan'] as $v)<td class="text-end">{{ $rp($v) }}</td>@endforeach
+                        <td class="text-end fw-semibold">{{ $rp($b['jumlah']) }}</td>
+                      </tr>
+                    @empty
+                      <tr><td colspan="15" class="text-center text-muted py-10">Tidak ada SKPD.</td></tr>
+                    @endforelse
+                  </tbody>
+                  @if ($perBulan['baris']->isNotEmpty())
+                    <tfoot>
+                      <tr class="fw-bold border-top border-gray-300">
+                        <td colspan="2">Jumlah ({{ $perBulan['baris']->count() }} SKPD)</td>
+                        @foreach ($perBulan['total'] as $v)<td class="text-end">{{ $rp($v) }}</td>@endforeach
+                        <td class="text-end">{{ $rp(array_reduce($perBulan['total'], fn ($a, $v) => bcadd($a, $v, 2), '0')) }}</td>
+                      </tr>
+                    </tfoot>
+                  @endif
+                </table>
+              </div>
+              <div class="text-muted fs-8">Sumber AKPD = AKPD SKPD yang sudah dibuka (warna menurut status); RAK = AKPD belum dibuka, ditampilkan RAK penetapan. SPD memakai AKPD hanya bila sudah divalidasi.</div>
+            @else
             <div class="table-responsive">
               <table class="table table-row-bordered align-middle fs-7 gy-3" id="akpd_tabel">
                 <thead>
@@ -106,6 +148,7 @@
                 @endif
               </table>
             </div>
+            @endif
           </div>
         </div>
       @endif

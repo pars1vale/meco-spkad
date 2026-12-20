@@ -59,7 +59,7 @@
             </div>
           @elseif (in_array($m->status, ['draft', 'diajukan'], true))
             <div class="notice bg-light-success rounded border-success border border-dashed p-4 mt-4 fs-6 text-gray-700" id="spd_lolos">
-              ✔ Jadwal DPA aktif · ✔ SPD kumulatif ≤ RAK kumulatif · ✔ Tidak melebihi anggaran · ✔ Satu SPD per periode
+              ✔ Jadwal DPA aktif · ✔ SPD kumulatif ≤ anggaran kas ({{ $tabel['sumber'] }}) kumulatif · ✔ Tidak melebihi anggaran · ✔ Satu SPD per periode
             </div>
           @endif
         </div>
@@ -72,7 +72,7 @@
               <h3 class="card-title fs-5 fw-bold">Rincian per {{ $labelLevel }}</h3>
               @if ($bolehUbah)
                 <div class="card-toolbar gap-2">
-                  <button type="button" class="btn btn-light-primary btn-sm" id="spd_isi"><i class="ki-outline ki-arrow-down fs-4"></i> Isi sampai batas RAK</button>
+                  <button type="button" class="btn btn-light-primary btn-sm" id="spd_isi"><i class="ki-outline ki-arrow-down fs-4"></i> Isi sampai batas {{ $tabel['sumber'] }}</button>
                   <button type="button" class="btn btn-light btn-sm" id="spd_kosong">Kosongkan</button>
                   <button type="button" class="btn btn-primary btn-sm" id="spd_simpan"><i class="ki-outline ki-check fs-4"></i> Simpan rincian</button>
                 </div>
@@ -83,7 +83,7 @@
                 <thead>
                   <tr class="text-gray-500 fw-bold text-uppercase">
                     <th>Kode · Nama</th><th class="text-end">Anggaran</th><th class="text-end">Akumulasi SPD lain</th>
-                    <th class="text-end">Batas (RAK kumulatif − akumulasi)</th><th class="text-end w-175px">SPD periode ini</th><th class="text-end">Sisa</th>
+                    <th class="text-end">Batas ({{ $tabel['sumber'] }} kumulatif − akumulasi)</th><th class="text-end w-175px">SPD periode ini</th><th class="text-end">Sisa</th>
                   </tr>
                 </thead>
                 <tbody>
