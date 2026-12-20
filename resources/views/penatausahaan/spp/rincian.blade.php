@@ -26,6 +26,7 @@
                 Tanggal {{ $m->tanggal_spp->format('d-m-Y') }} · SPD acuan {{ $m->spd?->nomor_spd ?? '—' }}
                 @if ($m->spj) · SPJ @can('spj.view')<a href="{{ route('penatausahaan.spj.rincian', $m->spj->id) }}" id="spp_spj">{{ $m->spj->nomor_spj ?: '#'.$m->spj->id }}</a>@else{{ $m->spj->nomor_spj ?: '#'.$m->spj->id }}@endcan @endif
                 @if ($m->kontrak) · Kontrak {{ $m->kontrak->nomor_kontrak }} @endif
+                @if ($m->dasar_nomor) · <span id="spp_dasar">Dasar {{ $m->dasar_jenis }} {{ $m->dasar_nomor }} tgl {{ $m->dasar_tanggal?->format('d-m-Y') }}</span> @endif
                 @if ($m->spmAktif)
                   · SPM @can('spm.view')<a href="{{ route('penatausahaan.spm.rincian', $m->spmAktif->id) }}" id="spp_spm">{{ $m->spmAktif->nomor_spm ?: 'draft #'.$m->spmAktif->id }}</a>@else{{ $m->spmAktif->nomor_spm ?: 'draft' }}@endcan
                 @endif
@@ -72,7 +73,7 @@
             </div>
           @elseif (in_array($m->status, ['draft', 'ditolak', 'diajukan', 'diverifikasi_ppk'], true))
             <div class="notice bg-light-success rounded border-success border border-dashed p-4 mt-4 fs-6 text-gray-700" id="spp_lolos">
-              ✔ DPA aktif & SPD acuan sah · ✔ Rincian lengkap · ✔ Dalam sisa pagu & sisa SPD · ✔ Syarat jenis {{ $jenis }} terpenuhi
+              ✔ DPA aktif & SPD acuan sah · ✔ Rincian lengkap · ✔ {{ $pembiayaan ? 'Dalam sisa anggaran pembiayaan' : 'Dalam sisa pagu & sisa SPD' }} · ✔ Syarat jenis {{ $jenis }} terpenuhi
             </div>
           @endif
         </div>
@@ -83,7 +84,7 @@
           {{-- rincian --}}
           <div class="card mb-6">
             <div class="card-header min-h-50px">
-              <h3 class="card-title fs-5 fw-bold">Rincian Belanja</h3>
+              <h3 class="card-title fs-5 fw-bold">{{ $pembiayaan ? 'Rincian Pengeluaran Pembiayaan' : 'Rincian Belanja' }}</h3>
               @if ($bolehUbah && $rincianDpa)
                 <div class="card-toolbar gap-2">
                   <button type="button" class="btn btn-light-primary btn-sm" id="spp_tambah_rincian"><i class="ki-outline ki-plus fs-4"></i> Tambah dari DPA</button>
@@ -150,7 +151,7 @@
     </div>
   </div>
 
-  @if ($bolehUbah && $rincianDpa)
+  @if ($bolehUbah && $rincianDpa && ! $pembiayaan)
     <x-pilih-rincian-dpa />
   @endif
 @endsection
@@ -212,14 +213,29 @@
       $(document).on('input', '.spp-r-uraian', function () { rincian[$(this).closest('tr').data('i')].uraian = this.value; });
       $(document).on('click', '.spp-r-hapus', function () { rincian.splice($(this).closest('tr').data('i'), 1); renderRincian(); });
 
-      $('#spp_tambah_rincian').on('click', () => PilihRincianDpa.buka({
+      const opsiPembiayaan = {{ Js::from($opsiPembiayaan) }};
+      $('#spp_tambah_rincian').on('click', async () => {
+        if (!{{ Js::from($pembiayaan) }}) return bukaDpa();
+        const sisa = opsiPembiayaan.filter((o) => !rincian.some((r) => Number(r.id_dpa_rincian) === Number(o.id)));
+        if (!sisa.length) return toastr.info('Semua rekening pengeluaran pembiayaan sudah dicantumkan.');
+        const r = await Swal.fire({
+          title: 'Rekening pengeluaran pembiayaan', input: 'select', showCancelButton: true, confirmButtonText: 'Tambah', cancelButtonText: 'Batal',
+          inputOptions: Object.fromEntries(sisa.map((o) => [o.id, `${o.kode_akun} ${o.nama_akun} (tersedia ${fmt(o.tersedia)})`])),
+          buttonsStyling: false, customClass: { confirmButton: 'btn btn-primary', cancelButton: 'btn btn-active-light' },
+        });
+        if (!r.isConfirmed) return;
+        const o = sisa.find((x) => String(x.id) === String(r.value));
+        rincian.push({ ...o, id_dpa_rincian: o.id, nilai: Number(o.tersedia).toFixed(2), uraian: o.uraian });
+        renderRincian();
+      });
+      const bukaDpa = () => PilihRincianDpa.buka({
         unit: {{ $m->id_unit }}, kecualiSpp: {{ $m->id }}, batas: 'tersedia',
         terpilih: rincian.map((r) => r.id_dpa_rincian),
         pilih: (baris) => {
           baris.forEach((b) => rincian.push({ ...b, id_dpa_rincian: b.id, nilai: Number(b.tersedia).toFixed(2), uraian: b.uraian }));
           renderRincian();
         },
-      }));
+      });
 
       $('#spp_simpan_rincian').on('click', async function () {
         this.disabled = true;

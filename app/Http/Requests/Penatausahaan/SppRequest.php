@@ -28,6 +28,9 @@ class SppRequest extends FormRequest
             'id_kontrak' => ['nullable', 'integer'],
             'nilai_spp' => ['nullable', 'numeric', 'min:0', 'max:9999999999999999'],
             'uraian' => ['required', 'string', 'max:2000'],
+            'dasar_jenis' => ['nullable', 'string', 'max:100'],
+            'dasar_nomor' => ['nullable', 'string', 'max:100'],
+            'dasar_tanggal' => ['nullable', 'date_format:Y-m-d'],
         ];
     }
 
@@ -36,6 +39,7 @@ class SppRequest extends FormRequest
         return [
             'id_unit' => 'Unit', 'jenis' => 'Jenis SPP', 'tanggal_spp' => 'Tanggal SPP', 'id_spd' => 'SPD acuan', 'id_spj' => 'SPJ acuan',
             'id_pihak_ketiga' => 'Pihak ketiga', 'id_kontrak' => 'Kontrak', 'nilai_spp' => 'Nilai SPP', 'uraian' => 'Uraian',
+            'dasar_jenis' => 'Jenis dokumen dasar', 'dasar_nomor' => 'Nomor dokumen dasar', 'dasar_tanggal' => 'Tanggal dokumen dasar',
         ];
     }
 }

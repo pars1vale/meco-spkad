@@ -1,0 +1,107 @@
+<?php
+
+namespace Tests\Feature\Penatausahaan;
+
+use App\Models\Sistem\Penomoran;
+use App\Models\User;
+use App\Services\Penatausahaan\RealisasiPembiayaanService;
+use App\Services\Penatausahaan\SisaPaguService;
+use Illuminate\Support\Facades\DB;
+
+/** Langkah 12h3: SPP LS Pembiayaan (rekening 6.2 DPA pembiayaan) → SPM → SP2D; realisasi pengeluaran pembiayaan. */
+class SppPembiayaanTest extends PenatausahaanTestCase
+{
+    private User $bendaharaB;
+
+    private User $ppkB;
+
+    private User $paB;
+
+    private User $kuasaBud;
+
+    private array $rek;
+
+    private int $spdB;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->bendaharaB = $this->userUnit('bendahara-pengeluaran', $this->unitB);
+        $this->ppkB = $this->userUnit('ppk-skpd', $this->unitB);
+        $this->paB = $this->userUnit('pa-kpa', $this->unitB);
+        $this->kuasaBud = $this->userUnit('kuasa-bud', $this->unitB);
+        $this->jadikanPejabat($this->kuasaBud, 'KUASA_BUD');
+        $this->siapSpd();
+        $this->rek = $this->dpaPembiayaan();
+        $this->spdB = DB::table('spd')->insertGetId(['id_jadwal' => $this->jadwal, 'tahun_anggaran' => self::TAHUN, 'id_kebijakan_spd' => DB::table('kebijakan_spd')->value('id'),
+            'id_unit' => $this->unitB, 'nomor_spd' => '002/SPD/2026', 'nomor_urut' => 2, 'tanggal_dibuat' => '2026-01-02', 'bulan_terbit' => 1, 'jenis_periode' => 'triwulan',
+            'urutan_periode' => 1, 'periode_bulan_awal' => 1, 'periode_bulan_akhir' => 3, 'status' => 'diotorisasi_bud', 'tanggal_otorisasi' => '2026-01-05']);
+        foreach (['spp' => '{URUT}/SPP/{TAHUN}', 'spm' => '{URUT}/SPM/{TAHUN}', 'sp2d' => '{URUT}/SP2D/{JENIS}/{TAHUN}'] as $jenis => $format) {
+            Penomoran::query()->create(['tahun_anggaran' => self::TAHUN, 'jenis_dokumen' => $jenis, 'cakupan' => 'global', 'format_nomor' => $format,
+                'panjang_urut' => 3, 'reset_periode' => 'tahunan', 'diberikan_saat' => 'ajukan']);
+        }
+        DB::table('pihak_ketiga')->where('id', $this->pihak)->update(['id_bank' => $this->bank, 'no_rekening' => '123456', 'nama_rekening' => 'PT BUMD']);
+    }
+
+    private function header(array $ubah = []): array
+    {
+        return array_merge(['id_unit' => $this->unitB, 'jenis' => 'LS_PEMBIAYAAN', 'tanggal_spp' => '2026-02-01', 'id_spd' => $this->spdB,
+            'id_pihak_ketiga' => $this->pihak, 'uraian' => 'Penyertaan modal PT BUMD', 'dasar_jenis' => 'Perda Penyertaan Modal',
+            'dasar_nomor' => '3 Tahun 2025', 'dasar_tanggal' => '2025-10-01'], $ubah);
+    }
+
+    private function posisi(): array
+    {
+        return app(RealisasiPembiayaanService::class)->rekening(['tahun' => self::TAHUN])[$this->unitB.'-'.DB::table('dpa_rincian')->where('id', $this->rek['penyertaan'])->value('id_akun')];
+    }
+
+    public function test_spp_ls_pembiayaan_sampai_sp2d(): void
+    {
+        $url = '/penatausahaan/spp';
+
+        // header: unit tanpa DPA pembiayaan, dokumen dasar wajib
+        $this->kirim('POST', $url, $this->header(['id_unit' => $this->unitA, 'id_spd' => $this->spdSah]), $this->userUnit('bendahara-pengeluaran', $this->unitA))
+            ->assertUnprocessable()->assertJsonPath('message', 'Unit ini tidak memiliki DPA pembiayaan dengan rekening pengeluaran (6.2) yang disahkan pada jadwal DPA aktif.');
+        $this->kirim('POST', $url, $this->header(['dasar_nomor' => '']), $this->bendaharaB)->assertUnprocessable()
+            ->assertJsonPath('message', 'Dokumen dasar (jenis, nomor, tanggal) wajib diisi untuk SPP LS Pembiayaan.');
+        $this->kirim('POST', $url, $this->header(['id_pihak_ketiga' => null]), $this->bendaharaB)->assertUnprocessable()
+            ->assertJsonPath('message', 'Pihak ketiga wajib diisi untuk SPP LS.');
+        $id = $this->kirim('POST', $url, $this->header(), $this->bendaharaB)->assertCreated()->json('id');
+        $this->assertDatabaseHas('spp', ['id' => $id, 'jenis' => 'LS_PEMBIAYAAN', 'dasar_nomor' => '3 Tahun 2025', 'id_rekening_skpd' => null]);
+
+        // rincian: hanya rekening 6.2 DPA pembiayaan unit, dibatasi sisa anggaran pembiayaan
+        $this->halaman("$url/$id/rincian", $this->bendaharaB)->assertOk()->assertSee('Rincian Pengeluaran Pembiayaan')->assertSee('6.2.02.01.01.0001')
+            ->assertSee('id="spp_dasar"', false)->assertDontSee('6.1.01.01.01.0001');
+        $this->kirim('PUT', "$url/$id/rincian", ['baris' => [['id_dpa_rincian' => $this->rek['silpa'], 'nilai' => 1000]]], $this->bendaharaB)->assertUnprocessable()
+            ->assertJsonPath('message', "Rincian DPA #{$this->rek['silpa']} bukan rekening pengeluaran pembiayaan (6.2) DPA pembiayaan sah unit ini.");
+        $this->kirim('PUT', "$url/$id/rincian", ['baris' => [['id_dpa_rincian' => $this->dpaRincian, 'nilai' => 1000]]], $this->bendaharaB)->assertUnprocessable();
+        $this->kirim('PUT', "$url/$id/rincian", ['baris' => [['id_dpa_rincian' => $this->rek['penyertaan'], 'nilai' => 20000001]]], $this->bendaharaB)->assertUnprocessable()
+            ->assertJsonPath('message', '6.2.02.01.01.0001 Penyertaan Modal BUMD: nilai Rp 20.000.001,00 melebihi sisa anggaran pembiayaan Rp 20.000.000,00.');
+        $this->kirim('PUT', "$url/$id/rincian", ['baris' => [['id_dpa_rincian' => $this->rek['penyertaan'], 'nilai' => 15000000]]], $this->bendaharaB)->assertOk();
+        $this->assertDatabaseHas('spp', ['id' => $id, 'nilai_spp' => 15000000]);
+        $this->assertSame(['0.00', '15000000.00', '5000000.00'], [$this->posisi()['realisasi'], $this->posisi()['proses'], $this->posisi()['sisa']]);
+
+        // SPP kedua tidak boleh melampaui sisa (SPP pertama dihitung proses)
+        $lain = $this->kirim('POST', $url, $this->header(), $this->bendaharaB)->assertCreated()->json('id');
+        $this->kirim('PUT', "$url/$lain/rincian", ['baris' => [['id_dpa_rincian' => $this->rek['penyertaan'], 'nilai' => 6000000]]], $this->bendaharaB)->assertUnprocessable();
+        $this->kirim('DELETE', "$url/$lain", user: $this->bendaharaB)->assertOk();
+
+        // belanja tidak terpengaruh
+        $this->actingAs($this->bendaharaB);
+        $this->assertSame('0.00', app(SisaPaguService::class)->rincian($this->unitA, ['tahun' => self::TAHUN])->first()['outstanding']);
+
+        // alur SPP → SPM → SP2D
+        foreach ([['ajukan', $this->bendaharaB], ['verifikasi', $this->ppkB], ['setujui', $this->ppkB]] as [$aksi, $user]) {
+            $this->kirim('POST', "$url/$id/aksi/$aksi", [], $user)->assertOk();
+        }
+        $spm = $this->kirim('POST', '/penatausahaan/spm', ['id_spp' => $id, 'tanggal_spm' => '2026-02-03'], $this->ppkB)->assertCreated()->json('id');
+        $this->assertDatabaseHas('spm', ['id' => $spm, 'jenis' => 'LS_PEMBIAYAAN']);
+        $this->kirim('POST', "/penatausahaan/spm/$spm/aksi/kirim-bud", [], $this->paB)->assertOk();
+        $this->kirim('POST', "/penatausahaan/spm/$spm/aksi/terima", [], $this->kuasaBud)->assertOk();
+        $sp2d = $this->kirim('POST', '/penatausahaan/sp2d', ['id_spm' => $spm, 'tanggal_sp2d' => '2026-02-05', 'id_rkud' => $this->rkud], $this->kuasaBud)->assertCreated()->json('id');
+        $this->assertDatabaseHas('sp2d', ['id' => $sp2d, 'id_pihak_ketiga' => $this->pihak, 'nilai_netto' => 15000000, 'nomor_sp2d' => '001/SP2D/LS_PEMBIAYAAN/2026']);
+
+        $this->assertSame(['15000000.00', '0.00', '5000000.00'], [$this->posisi()['realisasi'], $this->posisi()['proses'], $this->posisi()['sisa']]);
+        $this->assertSame('0.00', app(RealisasiPembiayaanService::class)->rekening(['tahun' => self::TAHUN, 'per' => '2026-02-04'])[$this->unitB.'-'.$this->posisi()['id_akun']]['realisasi']);
+    }
+}

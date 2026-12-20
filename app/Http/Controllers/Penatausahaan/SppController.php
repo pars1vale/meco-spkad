@@ -9,6 +9,7 @@ use App\Services\MasterData\MasterDataService;
 use App\Services\Organisasi\UnitService;
 use App\Services\Penatausahaan\PihakKetigaService;
 use App\Services\Penatausahaan\SisaPaguService;
+use App\Services\Penatausahaan\PenerimaanPembiayaanService;
 use App\Services\Penatausahaan\SppService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Model;
@@ -52,7 +53,8 @@ class SppController extends MasterDataController
 
     protected function tampilan(): array
     {
-        $ls = ['LS_GAJI', 'LS_BARJAS', 'LS_LAINNYA'];
+        $ls = ['LS_GAJI', 'LS_BARJAS', 'LS_LAINNYA', SppService::PEMBIAYAAN];
+        $dasar = array_combine(PenerimaanPembiayaanService::DASAR, PenerimaanPembiayaanService::DASAR);
         $tahun = (int) session('tahun_anggaran', now()->year);
 
         return [
@@ -87,6 +89,10 @@ class SppController extends MasterDataController
                     'bantuan' => 'Opsional; bila diisi, pihak ketiga mengikuti kontrak.'],
                 ['nama' => 'id_pihak_ketiga', 'label' => 'Pihak ketiga (penerima)', 'tipe' => 'select-ajax', 'sumber' => 'penatausahaan.pihak-ketiga.opsi',
                     'filter_tetap' => ['status' => 1], 'tampil_bila' => ['jenis' => $ls], 'lebar' => 6],
+                ['nama' => 'dasar_jenis', 'label' => 'Jenis dokumen dasar', 'tipe' => 'select', 'opsi' => $dasar, 'tampil_bila' => ['jenis' => [SppService::PEMBIAYAAN]], 'lebar' => 4,
+                    'bantuan' => 'Wajib untuk LS Pembiayaan.'],
+                ['nama' => 'dasar_nomor', 'label' => 'Nomor dokumen dasar', 'tipe' => 'text', 'tampil_bila' => ['jenis' => [SppService::PEMBIAYAAN]], 'lebar' => 4],
+                ['nama' => 'dasar_tanggal', 'label' => 'Tanggal dokumen dasar', 'tipe' => 'tanggal', 'tampil_bila' => ['jenis' => [SppService::PEMBIAYAAN]], 'lebar' => 4],
                 ['nama' => 'uraian', 'label' => 'Uraian / keperluan', 'tipe' => 'textarea', 'wajib' => true],
             ],
             'filter' => [
@@ -150,7 +156,9 @@ class SppController extends MasterDataController
         /** @var Spp $m */
         $m = $svc->cari($id);
         $m->load(['rincian', 'potongan', 'spd', 'spj', 'kontrak', 'rekeningSkpd.bank', 'spmAktif', 'approvalLogs.pegawai.pegawaiProfil']);
-        $posisi = app(SisaPaguService::class)->rincian($m->id_unit, ['tahun' => $m->tahun_anggaran, 'kecuali_spp' => $m->id]);
+        $pembiayaan = $m->jenis === SppService::PEMBIAYAAN;
+        $posisi = $pembiayaan ? $svc->rekeningPembiayaan($m->id_unit, $m->tahun_anggaran, $m->id)
+            : app(SisaPaguService::class)->rincian($m->id_unit, ['tahun' => $m->tahun_anggaran, 'kecuali_spp' => $m->id]);
         $boleh = in_array($m->status, ['draft', 'ditolak'], true) && auth()->user()->can('spp.edit');
 
         return view('penatausahaan.spp.rincian', [
@@ -166,7 +174,9 @@ class SppController extends MasterDataController
             'jenisPajak' => SppService::JENIS_PAJAK,
             'masalah' => in_array($m->status, ['draft', 'ditolak', 'diajukan', 'diverifikasi_ppk'], true) ? $svc->periksa($m) : [],
             'bolehUbah' => $boleh,
-            'rincianDpa' => in_array($m->jenis, SppService::RINCIAN_DPA, true),
+            'rincianDpa' => in_array($m->jenis, SppService::RINCIAN_DPA, true) || $pembiayaan,
+            'pembiayaan' => $pembiayaan,
+            'opsiPembiayaan' => $pembiayaan && $boleh ? $posisi->values() : collect(),
             'aksi' => collect($svc->aksiTersedia($m))->mapWithKeys(fn ($a) => [$a => self::AKSI[$a] + ['url' => route('penatausahaan.spp.aksi', [$m->id, $a])]])->all(),
             'kembali' => url()->previous() === url()->current() ? route('penatausahaan.spp.index') : url()->previous(route('penatausahaan.spp.index')),
         ]);

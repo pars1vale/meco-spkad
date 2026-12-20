@@ -30,6 +30,9 @@ use Illuminate\Support\Facades\DB;
  *  - LS  : rincian dari DPA (F03), dibatasi sisa pagu & sisa SPD; pihak ketiga aktif wajib; LS barang/jasa boleh merujuk
  *          kontrak unit (aktif) — pihak ketiga = pihak ketiga kontrak, rincian hanya sub kegiatan kontrak,
  *          Σ SPP kontrak ≤ nilai kontrak; potongan pajak (akun utang PFK 2.x level 6), Σ potongan < nilai SPP.
+ *  - LS_PEMBIAYAAN (langkah 12h3): pengeluaran pembiayaan unit pemilik DPA pembiayaan (SKPKD); rincian per rekening 6.2
+ *          DPA pembiayaan sah (satu baris per rekening) dibatasi sisa anggaran pembiayaan (RealisasiPembiayaanService);
+ *          pihak ketiga wajib, dokumen dasar (jenis, nomor, tanggal) wajib, tanpa kontrak.
  *  nilai SPP = Σ rincian (selain UP).
  *
  * Alur (config/dokumen_workflow.php): draft/ditolak → ajukan (bendahara; nomor bila F17 'ajukan') → verifikasi →
@@ -45,6 +48,7 @@ class SppService extends MasterDataService
 
     public const JENIS = [
         'UP' => 'UP', 'GU' => 'GU', 'TU' => 'TU', 'LS_GAJI' => 'LS Gaji & Tunjangan', 'LS_BARJAS' => 'LS Barang & Jasa', 'LS_LAINNYA' => 'LS Lainnya',
+        'LS_PEMBIAYAAN' => 'LS Pembiayaan',
     ];
 
     public const JENIS_PAJAK = ['PPN' => 'PPN', 'PPh21' => 'PPh 21', 'PPh22' => 'PPh 22', 'PPh23' => 'PPh 23', 'PPh4_2' => 'PPh Pasal 4 (2)', 'lainnya' => 'Lainnya'];
@@ -57,11 +61,15 @@ class SppService extends MasterDataService
 
     public const AKSI = ['ajukan', 'verifikasi', 'setujui', 'tolak', 'batal'];
 
+    /** Pengeluaran pembiayaan (rincian rekening 6.2 DPA pembiayaan). */
+    public const PEMBIAYAAN = 'LS_PEMBIAYAAN';
+
     public function __construct(
         private readonly DokumenWorkflowService $workflow,
         private readonly SisaPaguService $sisaPagu,
         private readonly RekeningSkpdService $rekening,
         private readonly BesaranUpService $besaranUp,
+        private readonly RealisasiPembiayaanService $pembiayaan,
     ) {}
 
     protected function model(): string
@@ -110,7 +118,7 @@ class SppService extends MasterDataService
 
     public static function ls(string $jenis): bool
     {
-        return in_array($jenis, SisaPaguService::JENIS_LS, true);
+        return in_array($jenis, SisaPaguService::JENIS_LS, true) || $jenis === self::PEMBIAYAAN;
     }
 
     // ------------------------------------------------------------------ header
@@ -154,6 +162,10 @@ class SppService extends MasterDataService
         if ($jenis !== 'GU') {
             $data['id_spj'] = null;
         }
+        $this->siapkanDasar($data);
+        if ($jenis === self::PEMBIAYAAN && $this->rekeningPembiayaan($idUnit, $tahun)->isEmpty()) {
+            throw new AturanBisnisException('Unit ini tidak memiliki DPA pembiayaan dengan rekening pengeluaran (6.2) yang disahkan pada jadwal DPA aktif.');
+        }
 
         match (true) {
             $jenis === 'UP' => $this->siapkanUp($data, $model),
@@ -192,6 +204,57 @@ class SppService extends MasterDataService
         $this->cekUp((int) $data['id_unit'], (int) $data['tahun_anggaran'], (string) $data['nilai_spp'], $model->id);
     }
 
+    /** Dokumen dasar: wajib untuk LS_PEMBIAYAAN, dikosongkan untuk jenis lain. */
+    private function siapkanDasar(array &$data): void
+    {
+        if ($data['jenis'] !== self::PEMBIAYAAN) {
+            $data['dasar_jenis'] = $data['dasar_nomor'] = $data['dasar_tanggal'] = null;
+
+            return;
+        }
+        foreach (['dasar_jenis', 'dasar_nomor'] as $k) {
+            $data[$k] = trim((string) ($data[$k] ?? ''));
+        }
+        if ($data['dasar_jenis'] === '' || $data['dasar_nomor'] === '' || empty($data['dasar_tanggal'])) {
+            throw new AturanBisnisException('Dokumen dasar (jenis, nomor, tanggal) wajib diisi untuk SPP LS Pembiayaan.');
+        }
+        if ((string) $data['dasar_tanggal'] > (string) $data['tanggal_spp']) {
+            throw new AturanBisnisException('Tanggal dokumen dasar tidak boleh setelah tanggal SPP.');
+        }
+    }
+
+    /**
+     * Posisi rekening pengeluaran pembiayaan (6.2) unit, diindeks id_dpa_rincian, dengan bentuk baris seperti
+     * SisaPaguService::rincian() agar halaman rincian SPP dapat memakainya.
+     */
+    public function rekeningPembiayaan(int $idUnit, int $tahun, ?int $kecualiSpp = null): \Illuminate\Support\Collection
+    {
+        return $this->pembiayaan->rekening(['tahun' => $tahun, 'unit' => [$idUnit], 'kelompok' => '6.2', 'kecuali_spp' => $kecualiSpp])
+            ->mapWithKeys(fn ($r) => [$r['id_dpa_rincian'] => [
+                'id' => $r['id_dpa_rincian'], 'id_akun' => $r['id_akun'], 'id_rincian_akar' => null,
+                'kode_sub_kegiatan' => 'Pembiayaan', 'nama_sub_kegiatan' => 'Pengeluaran pembiayaan',
+                'kode_akun' => $r['kode_akun'], 'nama_akun' => $r['nama_akun'], 'uraian' => $r['uraian'],
+                'pagu' => $r['anggaran'], 'realisasi' => $r['realisasi'], 'outstanding' => $r['proses'], 'sisa' => $r['sisa'], 'tersedia' => $r['tersedia'],
+            ]]);
+    }
+
+    /** @param  array<int, string>  $nilai  id_dpa_rincian => nilai @return list<string> */
+    private function periksaPembiayaan(Spp $spp, array $nilai): array
+    {
+        $posisi = $this->rekeningPembiayaan($spp->id_unit, (int) $spp->tahun_anggaran, $spp->id);
+        $m = [];
+        foreach ($nilai as $id => $v) {
+            $r = $posisi->get((int) $id);
+            if ($r === null) {
+                $m[] = "Rincian DPA #$id bukan rekening pengeluaran pembiayaan (6.2) DPA pembiayaan sah unit ini.";
+            } elseif (bccomp((string) $v, $r['sisa'], 2) > 0) {
+                $m[] = "{$r['kode_akun']} {$r['nama_akun']}: nilai Rp {$this->rupiah((string) $v)} melebihi sisa anggaran pembiayaan Rp {$this->rupiah($r['sisa'])}.";
+            }
+        }
+
+        return $m;
+    }
+
     private function siapkanLs(array &$data, Spp $model): void
     {
         if ($data['jenis'] !== 'LS_BARJAS') {
@@ -221,7 +284,7 @@ class SppService extends MasterDataService
     public function simpanRincian(Spp $spp, array $baris): void
     {
         $this->workflow->pastikanBolehDiubah($spp);
-        if (! in_array($spp->jenis, self::RINCIAN_DPA, true)) {
+        if (! in_array($spp->jenis, self::RINCIAN_DPA, true) && $spp->jenis !== self::PEMBIAYAAN) {
             throw new AturanBisnisException('Rincian SPP '.self::JENIS[$spp->jenis].' tidak diisi manual.');
         }
 
@@ -236,8 +299,15 @@ class SppService extends MasterDataService
 
         DB::transaction(function () use ($spp, $baris, $nilai) {
             Spp::query()->whereKey($spp->id)->lockForUpdate()->first();
-            $posisi = $this->sisaPagu->rincian($spp->id_unit, ['tahun' => $spp->tahun_anggaran, 'kecuali_spp' => $spp->id]);
-            $this->sisaPagu->pastikan($spp->id_unit, $nilai, ['tahun' => $spp->tahun_anggaran, 'kecuali_spp' => $spp->id]);
+            if ($spp->jenis === self::PEMBIAYAAN) {
+                $posisi = $this->rekeningPembiayaan($spp->id_unit, (int) $spp->tahun_anggaran, $spp->id);
+                if ($m = $this->periksaPembiayaan($spp, $nilai)) {
+                    throw new AturanBisnisException($m[0].(count($m) > 1 ? ' (dan '.(count($m) - 1).' masalah lain)' : ''));
+                }
+            } else {
+                $posisi = $this->sisaPagu->rincian($spp->id_unit, ['tahun' => $spp->tahun_anggaran, 'kecuali_spp' => $spp->id]);
+                $this->sisaPagu->pastikan($spp->id_unit, $nilai, ['tahun' => $spp->tahun_anggaran, 'kecuali_spp' => $spp->id]);
+            }
             if ($spp->id_kontrak) {
                 $this->cekRincianKontrak($spp->kontrak, array_keys($nilai), $posisi);
             }
@@ -377,6 +447,15 @@ class SppService extends MasterDataService
                         $this->sisaPagu->rincian($spp->id_unit, ['tahun' => $tahun, 'kecuali_spp' => $spp->id]));
                     $this->cekNilaiKontrak($kontrak, (string) $spp->nilai_spp, $spp->id);
                 });
+            }
+        }
+
+        if ($spp->jenis === self::PEMBIAYAAN) {
+            if ($rincian->isNotEmpty()) {
+                array_push($m, ...$this->periksaPembiayaan($spp, $rincian->groupBy('id_dpa_rincian')->map(fn ($g) => (string) $g->sum('nilai'))->all()));
+            }
+            if (blank($spp->dasar_jenis) || blank($spp->dasar_nomor) || $spp->dasar_tanggal === null) {
+                $m[] = 'Dokumen dasar (jenis, nomor, tanggal) wajib diisi untuk SPP LS Pembiayaan.';
             }
         }
 

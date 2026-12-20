@@ -108,7 +108,7 @@ class DashboardPenatausahaanService
     public function grafikSp2d(): array
     {
         $baris = $this->sp2d()->whereIn('sp2d.status', SisaPaguService::SP2D_SAH)
-            ->selectRaw("MONTH(sp2d.tanggal_sp2d) AS bulan, CASE WHEN spm.jenis IN ('LS_GAJI','LS_BARJAS','LS_LAINNYA') THEN 'ls' ELSE 'kas' END AS kelompok, SUM(sp2d.nilai_netto) AS n")
+            ->selectRaw("MONTH(sp2d.tanggal_sp2d) AS bulan, CASE WHEN spm.jenis IN ('LS_GAJI','LS_BARJAS','LS_LAINNYA','LS_PEMBIAYAAN') THEN 'ls' ELSE 'kas' END AS kelompok, SUM(sp2d.nilai_netto) AS n")
             ->groupBy('bulan', 'kelompok')->toBase()->get();
 
         $ls = array_fill(1, 12, 0.0);
