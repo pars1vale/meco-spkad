@@ -9,12 +9,14 @@ use App\Http\Controllers\Penatausahaan\KontrakController;
 use App\Http\Controllers\Penatausahaan\PihakKetigaController;
 use App\Http\Controllers\Penatausahaan\RekeningSkpdController;
 use App\Http\Controllers\Penatausahaan\RkudController;
+use App\Http\Controllers\Penatausahaan\PenerimaanStsController;
 use App\Http\Controllers\Penatausahaan\PengesahanSpjController;
 use App\Http\Controllers\Penatausahaan\SisaPaguController;
 use App\Http\Controllers\Penatausahaan\Sp2dController;
 use App\Http\Controllers\Penatausahaan\SpjController;
 use App\Http\Controllers\Penatausahaan\SpmController;
 use App\Http\Controllers\Penatausahaan\SppController;
+use App\Http\Controllers\Penatausahaan\StsController;
 use App\Http\Controllers\Penatausahaan\TbpController;
 use App\Http\Controllers\Penatausahaan\VerifikasiSppController;
 use Illuminate\Support\Facades\Route;
@@ -103,4 +105,18 @@ Route::prefix('penatausahaan')->group(function () {
             ->middleware('permission:tbp.terbitkan|tbp.batal')->name('penatausahaan.tbp.aksi');
     });
     Route::masterData('tbp', TbpController::class, 'penatausahaan.tbp', TbpController::IZIN);
+
+    // 12g3 STS (P02–P03): bendahara penerimaan menyetor TBP ke RKUD; Kuasa BUD menerima / menolak (Penerimaan Kas).
+    // Halaman rincian & route aksi dipakai semua jenis STS; permission per jenis dicek lagi oleh StsService.
+    Route::prefix('sts/penerimaan')->controller(PenerimaanStsController::class)->middleware('permission:sts.terima')->group(function () {
+        Route::get('/', 'index')->name('penatausahaan.sts.penerimaan.index');
+        Route::get('data', 'data')->name('penatausahaan.sts.penerimaan.data');
+    });
+    Route::prefix('sts')->controller(StsController::class)->group(function () {
+        Route::get('{id}/rincian', 'rincian')->whereNumber('id')->middleware('permission:sts.view')->name('penatausahaan.sts.rincian');
+        Route::put('{id}/tbp', 'simpanTbp')->whereNumber('id')->middleware('permission:sts.edit')->name('penatausahaan.sts.tbp.simpan');
+        Route::post('{id}/aksi/{aksi}', 'aksi')->whereNumber('id')->where('aksi', 'ajukan|terima|tolak|batal')
+            ->middleware('permission:sts.ajukan|sts-pengembalian.ajukan|sts.terima')->name('penatausahaan.sts.aksi');
+    });
+    Route::masterData('sts', StsController::class, 'penatausahaan.sts', StsController::IZIN);
 });
