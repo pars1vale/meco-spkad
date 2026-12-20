@@ -90,7 +90,8 @@ return [
             'kirim-bud' => ['dari' => ['draft'], 'ke' => 'diajukan_ke_bud', 'permission' => 'spm.kirim-bud', 'pisah_tugas' => true, 'nomor' => ['ajukan', 'otorisasi']],
             'kembalikan' => ['dari' => ['draft'], 'ke' => 'draft', 'permission' => 'spm.kembalikan', 'alasan' => true],
             'terima' => ['dari' => ['diajukan_ke_bud'], 'ke' => 'diterima_bud', 'permission' => 'spm.terima-bud', 'nomor' => ['simpan', 'ajukan', 'otorisasi', 'terbit']],
-            'tolak' => ['dari' => ['diajukan_ke_bud'], 'ke' => 'ditolak', 'permission' => 'spm.terima-bud', 'alasan' => true],
+            // diterima_bud: hanya bila SP2D-nya dibatalkan (tanpa SP2D aktif), dicek Sp2dService/SpmService
+            'tolak' => ['dari' => ['diajukan_ke_bud', 'diterima_bud'], 'ke' => 'ditolak', 'permission' => 'spm.terima-bud', 'alasan' => true],
             'batal' => ['dari' => ['draft', 'ditolak'], 'ke' => 'dibatalkan', 'permission' => 'spm.batal', 'alasan' => true],
         ],
     ],

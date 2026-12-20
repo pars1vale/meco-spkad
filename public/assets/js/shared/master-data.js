@@ -296,16 +296,28 @@
       const a = cfg.aksi[this.dataset.aksi] || {};
       const url = this.dataset.url;
       if (a.tautan) { window.location.href = url; return; }
+      // isian: field tambahan wajib (mis. tanggal cair & no. referensi bank), dikirim sebagai body
+      const isian = (a.isian || []).map((f, i) => `<div class="text-start mt-4"><label class="form-label required fs-7">${esc(f.label)}</label>`
+        + `<input type="${f.tipe === 'date' ? 'date' : 'text'}" class="form-control form-control-sm" data-md-isian="${esc(f.nama)}" id="md_isian_${i}" value="${esc(f.bawaan || '')}"></div>`).join('');
       const r = await Swal.fire({
-        title: a.label, html: `${esc(a.konfirmasi || 'Lanjutkan?')}<br><strong>${esc(this.dataset.label)}</strong>`,
+        title: a.label, html: `${esc(a.konfirmasi || 'Lanjutkan?')}<br><strong>${esc(this.dataset.label)}</strong>${isian}`,
         icon: 'question', showCancelButton: true, confirmButtonText: 'Ya, lanjutkan', cancelButtonText: 'Batal',
         input: a.alasan ? 'textarea' : undefined, inputPlaceholder: 'Alasan (wajib)',
         inputValidator: a.alasan ? (v) => (!v || !v.trim() ? 'Alasan wajib diisi.' : undefined) : undefined,
+        preConfirm: isian ? () => {
+          const data = {};
+          for (const el of Swal.getHtmlContainer().querySelectorAll('[data-md-isian]')) {
+            if (!el.value.trim()) { Swal.showValidationMessage(`${el.previousElementSibling.textContent} wajib diisi.`); return false; }
+            data[el.dataset.mdIsian] = el.value.trim();
+          }
+          return data;
+        } : undefined,
         buttonsStyling: false, customClass: { confirmButton: 'btn btn-primary', cancelButton: 'btn btn-secondary', input: 'form-control' },
       });
       if (!r.isConfirmed) return;
       try {
-        const res = await kirim(url, 'POST', a.alasan ? { alasan: r.value } : {});
+        const body = isian ? r.value : (a.alasan ? { alasan: r.value } : {});
+        const res = await kirim(url, 'POST', body);
         toastr.success(res.message, 'BERHASIL');
         dt.ajax.reload(null, false);
       } catch (e) {

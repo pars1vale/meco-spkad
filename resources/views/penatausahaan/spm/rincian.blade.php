@@ -26,6 +26,10 @@
                 SPP <a href="{{ route('penatausahaan.spp.rincian', $spp->id) }}" id="spm_spp">{{ $spp->nomor_spp }}</a> ({{ $spp->tanggal_spp->format('d-m-Y') }})
                 · SPD acuan {{ $spp->spd?->nomor_spd ?? '—' }}
                 @if ($spp->kontrak) · Kontrak {{ $spp->kontrak->nomor_kontrak }} @endif
+                @foreach ($m->sp2d->sortBy('id') as $sp2d)
+                  · SP2D @can('sp2d.view')<a href="{{ route('penatausahaan.sp2d.rincian', $sp2d->id) }}" class="spm-sp2d">{{ $sp2d->nomor_sp2d }}</a>@else{{ $sp2d->nomor_sp2d }}@endcan
+                  ({{ \App\Services\Penatausahaan\Sp2dService::STATUS[$sp2d->status] ?? $sp2d->status }})
+                @endforeach
               </div>
               <div class="fs-7 text-muted">
                 @if ($ls) Penerima: <strong>{{ $spp->pihakKetiga?->nama }}</strong>
@@ -73,9 +77,10 @@
               <div class="fw-bold mb-1">Belum memenuhi syarat:</div>
               <ul class="mb-0">@foreach ($masalah as $p)<li>{{ $p }}</li>@endforeach</ul>
             </div>
-          @elseif ($m->status === 'draft')
+          @elseif (in_array($m->status, ['draft', 'diajukan_ke_bud'], true))
             <div class="notice bg-light-success rounded border-success border border-dashed p-4 mt-4 fs-6 text-gray-700" id="spm_lolos">
-              ✔ SPP acuan disetujui · ✔ Nilai & potongan sama dengan SPP · ✔ Tanggal sah · ✔ Penerima aktif — siap ditandatangani & dikirim PA/KPA
+              ✔ SPP acuan disetujui · ✔ Nilai & potongan sama dengan SPP · ✔ Tanggal sah · ✔ Penerima aktif —
+              {{ $m->status === 'draft' ? 'siap ditandatangani & dikirim PA/KPA' : 'siap diterima BUD' }}
             </div>
           @endif
         </div>

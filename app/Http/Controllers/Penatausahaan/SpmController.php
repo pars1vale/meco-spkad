@@ -26,11 +26,16 @@ class SpmController extends MasterDataController
             'konfirmasi' => 'Anda menyatakan SPM ini benar dan menandatanganinya sebagai PA/KPA. Kirim ke BUD?'],
         'kembalikan' => ['label' => 'Kembalikan ke PPK-SKPD', 'ikon' => 'ki-arrow-circle-left', 'warna' => 'warning', 'alasan' => true,
             'konfirmasi' => 'Kembalikan SPM ini ke PPK-SKPD untuk diperbaiki?'],
+        'terima' => ['label' => 'Terima (BUD)', 'ikon' => 'ki-check-circle', 'warna' => 'success',
+            'konfirmasi' => 'Terima SPM ini? SPM masuk antrian siap diterbitkan SP2D.'],
+        'tolak' => ['label' => 'Tolak (BUD)', 'ikon' => 'ki-cross-square', 'warna' => 'warning', 'alasan' => true,
+            'konfirmasi' => 'Tolak SPM ini? PA/KPA atau PPK-SKPD lalu membatalkannya dan SPP-nya dapat dibuatkan SPM baru.'],
         'batal' => ['label' => 'Batalkan', 'ikon' => 'ki-cross-circle', 'warna' => 'danger', 'alasan' => true,
             'konfirmasi' => 'Batalkan SPM ini? SPP-nya kembali ke antrian siap SPM (atau dapat dibatalkan bendahara).'],
     ];
 
-    private const PESAN = ['kirim-bud' => 'dikirim ke BUD', 'kembalikan' => 'dikembalikan ke PPK-SKPD', 'batal' => 'dibatalkan'];
+    private const PESAN = ['kirim-bud' => 'dikirim ke BUD', 'kembalikan' => 'dikembalikan ke PPK-SKPD', 'terima' => 'diterima BUD',
+        'tolak' => 'ditolak BUD', 'batal' => 'dibatalkan'];
 
     protected function service(): MasterDataService
     {
@@ -124,7 +129,7 @@ class SpmController extends MasterDataController
         $svc = $this->spm();
         /** @var Spm $m */
         $m = $svc->cari($id);
-        $m->load(['spp.rincian', 'spp.potongan.akunPotongan', 'spp.spd', 'spp.kontrak', 'spp.rekeningSkpd.bank', 'spp.pihakKetiga.bank',
+        $m->load(['sp2d', 'spp.rincian', 'spp.potongan.akunPotongan', 'spp.spd', 'spp.kontrak', 'spp.rekeningSkpd.bank', 'spp.pihakKetiga.bank',
             'approvalLogs.pegawai.pegawaiProfil']);
         $posisi = app(SisaPaguService::class)->rincian($m->id_unit, ['tahun' => $m->tahun_anggaran]);
 
@@ -137,7 +142,7 @@ class SpmController extends MasterDataController
                 + ($posisi->get($r->id_dpa_rincian) ?? ['kode_sub_kegiatan' => '?', 'nama_sub_kegiatan' => 'Rincian tidak ada di DPA aktif',
                     'kode_akun' => '', 'nama_akun' => ''])),
             'jenisPajak' => SppService::JENIS_PAJAK,
-            'masalah' => $m->status === 'draft' ? $svc->periksa($m) : [],
+            'masalah' => in_array($m->status, ['draft', 'diajukan_ke_bud'], true) ? $svc->periksa($m) : [],
             'bolehUbah' => $m->status === 'draft' && auth()->user()->can('spm.edit'),
             'aksi' => collect($svc->aksiTersedia($m))->mapWithKeys(fn ($a) => [$a => self::AKSI[$a] + ['url' => route('penatausahaan.spm.aksi', [$m->id, $a])]])->all(),
             'kembali' => url()->previous() === url()->current() ? route('penatausahaan.spm.index') : url()->previous(route('penatausahaan.spm.index')),

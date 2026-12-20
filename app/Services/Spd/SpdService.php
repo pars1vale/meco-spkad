@@ -3,11 +3,11 @@
 namespace App\Services\Spd;
 
 use App\Exceptions\AturanBisnisException;
-use App\Models\Kepegawaian\UnitPejabat;
 use App\Models\Organisasi\Unit;
 use App\Models\Penjadwalan\Jadwal;
 use App\Models\Spd\Spd;
 use App\Services\Dpa\DpaService;
+use App\Services\Kepegawaian\PejabatService;
 use App\Services\MasterData\MasterDataService;
 use App\Services\Sistem\DokumenWorkflowService;
 use Illuminate\Database\Eloquent\Builder;
@@ -278,16 +278,11 @@ class SpdService extends MasterDataService
     /** Penandatangan = pelaku otorisasi, yang harus menjabat BUD / Kuasa BUD aktif. */
     private function isiOtorisasi(Spd $d): void
     {
-        $pegawai = auth()->user()->pegawaiAktif((int) $d->tahun_anggaran);
-        $pejabat = $pegawai ? UnitPejabat::query()->with(['jabatan', 'pegawai.pegawaiProfil'])
-            ->where('id_pegawai', $pegawai->id)->where('tahun_anggaran', $d->tahun_anggaran)->where('status', 'aktif')
-            ->whereHas('jabatan', fn ($q) => $q->whereIn('kode', ['BUD', 'KUASA_BUD']))
-            ->whereDate('berlaku_mulai', '<=', now())
-            ->where(fn ($q) => $q->whereNull('berlaku_selesai')->orWhereDate('berlaku_selesai', '>=', now()))
-            ->orderByRaw("(SELECT kode FROM jabatan WHERE jabatan.id = unit_pejabat.id_jabatan) = 'BUD' DESC")->first() : null;
+        $pejabat = app(PejabatService::class)->jabatanPelaku(['BUD', 'KUASA_BUD'], (int) $d->tahun_anggaran);
         if ($pejabat === null) {
             throw new AturanBisnisException('Anda belum ditetapkan sebagai BUD / Kuasa BUD aktif. Tetapkan di menu Pengaturan → Pejabat Pengelola Keuangan.');
         }
+        $pegawai = $pejabat->pegawai;
 
         $profil = $pejabat->pegawai->pegawaiProfil;
         $d->forceFill([

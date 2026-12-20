@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Surat Perintah Pencairan Dana (1:1 SPM).
+ * Surat Perintah Pencairan Dana (satu SP2D aktif per SPM; yang dibatalkan tetap tersimpan).
  *
  * Dihasilkan dari skema migrasi 2026_12_14; relasi hasMany ditulis manual.
  */
@@ -64,6 +64,11 @@ class Sp2d extends Model
     public function spm(): BelongsTo
     {
         return $this->belongsTo(\App\Models\Penatausahaan\Spm::class, 'id_spm');
+    }
+
+    public function penandatangan(): \Illuminate\Database\Eloquent\Relations\MorphMany
+    {
+        return $this->morphMany(\App\Models\Sistem\DokumenPenandatangan::class, 'dokumen');
     }
 
     public function unitBud(): BelongsTo

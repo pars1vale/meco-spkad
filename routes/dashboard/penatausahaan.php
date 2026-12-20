@@ -9,6 +9,7 @@ use App\Http\Controllers\Penatausahaan\PihakKetigaController;
 use App\Http\Controllers\Penatausahaan\RekeningSkpdController;
 use App\Http\Controllers\Penatausahaan\RkudController;
 use App\Http\Controllers\Penatausahaan\SisaPaguController;
+use App\Http\Controllers\Penatausahaan\Sp2dController;
 use App\Http\Controllers\Penatausahaan\SpmController;
 use App\Http\Controllers\Penatausahaan\SppController;
 use App\Http\Controllers\Penatausahaan\VerifikasiSppController;
@@ -60,8 +61,17 @@ Route::prefix('penatausahaan')->group(function () {
     Route::prefix('spm')->controller(SpmController::class)->group(function () {
         Route::get('opsi-spp', 'opsiSpp')->middleware('permission:spm.create')->name('penatausahaan.spm.opsi-spp');
         Route::get('{id}/rincian', 'rincian')->whereNumber('id')->middleware('permission:spm.view')->name('penatausahaan.spm.rincian');
-        Route::post('{id}/aksi/{aksi}', 'aksi')->whereNumber('id')->where('aksi', 'kirim-bud|kembalikan|batal')
-            ->middleware('permission:spm.kirim-bud|spm.kembalikan|spm.batal')->name('penatausahaan.spm.aksi');
+        Route::post('{id}/aksi/{aksi}', 'aksi')->whereNumber('id')->where('aksi', 'kirim-bud|kembalikan|terima|tolak|batal')
+            ->middleware('permission:spm.kirim-bud|spm.kembalikan|spm.terima-bud|spm.batal')->name('penatausahaan.spm.aksi');
     });
     Route::masterData('spm', SpmController::class, 'penatausahaan.spm', ['view' => 'spm.view', 'create' => 'spm.create', 'edit' => 'spm.edit', 'delete' => 'spm.edit']);
+
+    // 12d SP2D (F07–F08c): antrian SPM (terima/tolak lewat aksi SPM), terbitkan (store), cairkan, batal. Tidak ada ubah/hapus.
+    Route::prefix('sp2d')->controller(Sp2dController::class)->group(function () {
+        Route::get('opsi-spm', 'opsiSpm')->middleware('permission:sp2d.terbitkan')->name('penatausahaan.sp2d.opsi-spm');
+        Route::get('{id}/rincian', 'rincian')->whereNumber('id')->middleware('permission:sp2d.view')->name('penatausahaan.sp2d.rincian');
+        Route::post('{id}/aksi/{aksi}', 'aksi')->whereNumber('id')->where('aksi', 'cairkan|batal')
+            ->middleware('permission:sp2d.cairkan|sp2d.batal')->name('penatausahaan.sp2d.aksi');
+    });
+    Route::masterData('sp2d', Sp2dController::class, 'penatausahaan.sp2d', Sp2dController::IZIN);
 });

@@ -22,8 +22,9 @@ use Illuminate\Database\Eloquent\Model;
  *
  * Alur (config/dokumen_workflow.php): draft → kirim-bud (PA/KPA, pisah tugas dari pembuat; nomor F17 'ajukan'/
  * 'otorisasi'; seluruh aturan diperiksa ulang) | kembalikan ke PPK-SKPD (alasan, tetap draft) ; batal (alasan) dari
- * draft/ditolak — SPP-nya kembali masuk antrian siap SPM (atau dibatalkan bendahara). Terima/tolak BUD di langkah 12d.
- * Hapus hanya draft tanpa nomor.
+ * draft/ditolak — SPP-nya kembali masuk antrian siap SPM (atau dibatalkan bendahara).
+ * Langkah 12d: BUD/Kuasa BUD menerima (aturan diperiksa ulang) atau menolak (alasan) SPM yang diajukan; SPM diterima
+ * yang SP2D-nya dibatalkan boleh ditolak agar dapat dibatalkan PA/KPA / PPK-SKPD. Hapus hanya draft tanpa nomor.
  */
 class SpmService extends MasterDataService
 {
@@ -32,8 +33,8 @@ class SpmService extends MasterDataService
         'dibatalkan' => 'Dibatalkan',
     ];
 
-    /** Aksi alur langkah 12c (terima/tolak BUD di 12d). */
-    public const AKSI = ['kirim-bud', 'kembalikan', 'batal'];
+    /** Aksi alur: 12c (PA/KPA, PPK-SKPD) & 12d (terima/tolak BUD). */
+    public const AKSI = ['kirim-bud', 'kembalikan', 'terima', 'tolak', 'batal'];
 
     public function __construct(
         private readonly DokumenWorkflowService $workflow,
@@ -149,11 +150,14 @@ class SpmService extends MasterDataService
         }
 
         return $this->workflow->jalankan($spm, $aksi, $alasan, function (Spm $d) use ($aksi) {
+            if (in_array($aksi, ['kirim-bud', 'terima'], true) && $masalah = $this->periksa($d)) {
+                throw new AturanBisnisException('SPM belum dapat '.($aksi === 'terima' ? 'diterima' : 'dikirim ke BUD').': '.$masalah[0]);
+            }
             if ($aksi === 'kirim-bud') {
-                if ($masalah = $this->periksa($d)) {
-                    throw new AturanBisnisException('SPM belum dapat dikirim ke BUD: '.$masalah[0]);
-                }
                 $d->forceFill(['alasan_tolak' => null]); // catatan "dikembalikan" sebelumnya sudah ditangani
+            }
+            if ($aksi === 'tolak' && $d->sp2dAktif()->exists()) {
+                throw new AturanBisnisException('SPM sudah diterbitkan SP2D; batalkan SP2D-nya terlebih dahulu.');
             }
         });
     }

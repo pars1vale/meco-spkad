@@ -37,7 +37,8 @@ abstract class MasterDataController extends Controller
     abstract protected function request(): string;
 
     /**
-     * judul, breadcrumb[], aksi? {nama: {label, ikon, warna?, konfirmasi?, alasan?: bool, tautan?: bool}},
+     * judul, breadcrumb[], aksi? {nama: {label, ikon, warna?, konfirmasi?, alasan?: bool, tautan?: bool,
+     *   isian?: [{nama, label, tipe: text|date, bawaan?}] (field wajib di dialog konfirmasi, dikirim sebagai body; jangan digabung dengan alasan)}},
      * kolom[] {data, judul, urut?: ekspresi SQL, format?: aktif|uang|angka, lebar?},
      * form[] & filter[] {nama, label, tipe: text|textarea|number|uang|tahun|select|select-ajax|select-ajax-multi|switch,
      *   wajib?, opsi?: [nilai => teks], sumber?: nama route opsi, param?: [kunci filter => nama field],
@@ -48,6 +49,7 @@ abstract class MasterDataController extends Controller
      * tombol? [{label, ikon?, url, konfirmasi?, muat_ulang?}] (tombol toolbar → POST url, lalu tabel dimuat ulang atau seluruh halaman
      *   bila muat_ulang; sertakan hanya bila user berhak),
      * baca_saja? (tanpa tambah/ubah/hapus; cukup route index & data)
+     * hanya_tambah? (tanpa ubah/hapus: dokumen yang setelah dibuat hanya bergerak lewat aksi alur, mis. SP2D)
      * sebelum? {view, data?} (partial Blade yang dirender di atas kartu tabel, mis. ringkasan)
      */
     abstract protected function tampilan(): array;
@@ -127,8 +129,8 @@ abstract class MasterDataController extends Controller
         $baca = $t['baca_saja'] ?? false;
         $izin = [
             'create' => ! $baca && $user->can($this->izin('create')),
-            'edit' => ! $baca && $user->can($this->izin('edit')),
-            'delete' => ! $baca && $user->can($this->izin('delete')),
+            'edit' => ! $baca && ! ($t['hanya_tambah'] ?? false) && $user->can($this->izin('edit')),
+            'delete' => ! $baca && ! ($t['hanya_tambah'] ?? false) && $user->can($this->izin('delete')),
         ];
 
         return view('master-data.index', [

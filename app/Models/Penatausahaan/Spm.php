@@ -8,6 +8,7 @@ use App\Models\Concerns\HasDokumenWorkflow;
 use App\Models\Concerns\HasTahunAnggaran;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
@@ -55,8 +56,15 @@ class Spm extends Model
         return $this->belongsTo(\App\Models\Organisasi\Unit::class, 'id_unit');
     }
 
-    public function sp2d(): HasOne
+    /** Semua SP2D atas SPM ini, termasuk yang dibatalkan. */
+    public function sp2d(): HasMany
     {
-        return $this->hasOne(\App\Models\Penatausahaan\Sp2d::class, 'id_spm');
+        return $this->hasMany(\App\Models\Penatausahaan\Sp2d::class, 'id_spm');
+    }
+
+    /** SP2D yang belum dibatalkan (paling banyak satu, dijaga Sp2dService). */
+    public function sp2dAktif(): HasOne
+    {
+        return $this->hasOne(\App\Models\Penatausahaan\Sp2d::class, 'id_spm')->where('status', '!=', 'dibatalkan');
     }
 }

@@ -109,6 +109,29 @@ class PejabatService extends MasterDataService
             ->first();
     }
 
+    /**
+     * Jabatan aktif pegawai user login pada hari ini di antara $kode, urut sesuai $kode (yang pertama didahulukan).
+     * Dipakai bila penandatangan = pelaku (otorisasi SPD, penerbitan SP2D oleh BUD / Kuasa BUD).
+     *
+     * @param  list<string>  $kode
+     */
+    public function jabatanPelaku(array $kode, int $tahun): ?UnitPejabat
+    {
+        $pegawai = auth()->user()?->pegawaiAktif($tahun);
+        if ($pegawai === null) {
+            return null;
+        }
+
+        return UnitPejabat::query()->with(['jabatan', 'pegawai.pegawaiProfil'])
+            ->where('id_pegawai', $pegawai->id)->where('tahun_anggaran', $tahun)->where('status', 'aktif')
+            ->whereHas('jabatan', fn ($q) => $q->whereIn('kode', $kode))
+            ->whereDate('berlaku_mulai', '<=', now())
+            ->where(fn ($q) => $q->whereNull('berlaku_selesai')->orWhereDate('berlaku_selesai', '>=', now()))
+            ->get()
+            ->sortBy(fn (UnitPejabat $p) => array_search($p->jabatan->kode, $kode, true))
+            ->first();
+    }
+
     protected function siapkan(array $data, Model $model): array
     {
         $tahun = $model->exists ? $model->tahun_anggaran : $this->tahun();
