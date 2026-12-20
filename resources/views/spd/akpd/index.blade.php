@@ -79,6 +79,9 @@
                       <td class="text-end {{ $selisihKelas($b['selisih_akpd']) }}">{{ $rp($b['selisih_akpd']) }}</td>
                       <td><span class="badge badge-light-{{ AkpdService::WARNA[$b['status']] }}">{{ AkpdService::STATUS[$b['status']] }}</span></td>
                       <td class="text-end">
+                        @if ($b['id_akpd'])
+                          <a href="{{ route('spd.akpd.rincian', $b['id_akpd']) }}" class="btn btn-sm btn-light-primary">Rincian</a>
+                        @endif
                         @if ($b['status'] === 'belum' && $bolehBuka)
                           <button type="button" class="btn btn-sm btn-light-primary akpd-buka" data-url="{{ route('spd.akpd.buka', $b['id_unit']) }}"
                                   data-nama="{{ $b['nama_unit'] }}">Buka</button>
