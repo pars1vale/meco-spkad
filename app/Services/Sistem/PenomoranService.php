@@ -38,6 +38,7 @@ class PenomoranService
         'spj' => ['nomor_spj', null, 'id_unit'],
         'tbp' => ['nomor_tbp', 'tanggal_tbp', 'id_unit'],
         'sts' => ['nomor_sts', 'tanggal_sts', 'id_unit'],
+        'penerimaan_pembiayaan' => ['nomor', 'tanggal', 'id_unit'],
     ];
 
     private const ROMAWI = [1 => 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];

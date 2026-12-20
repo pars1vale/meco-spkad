@@ -138,6 +138,18 @@ return [
         ],
     ],
 
+    // Penerimaan pembiayaan (langkah 12h): Kuasa BUD mencatat & mengajukan, BUD mengesahkan (= realisasi).
+    'penerimaan_pembiayaan' => [
+        'status_edit' => ['draft', 'ditolak'],
+        'kolom_alasan' => 'alasan',
+        'aksi' => [
+            'ajukan' => ['dari' => ['draft', 'ditolak'], 'ke' => 'diajukan', 'permission' => 'penerimaan-pembiayaan.ajukan', 'nomor' => ['simpan', 'ajukan']],
+            'sahkan' => ['dari' => ['diajukan'], 'ke' => 'disahkan', 'permission' => 'penerimaan-pembiayaan.sahkan', 'pisah_tugas' => true, 'nomor' => ['simpan', 'ajukan', 'otorisasi', 'terbit']],
+            'tolak' => ['dari' => ['diajukan'], 'ke' => 'ditolak', 'permission' => 'penerimaan-pembiayaan.sahkan', 'alasan' => true, 'pisah_tugas' => true],
+            'batal' => ['dari' => ['draft', 'ditolak', 'disahkan'], 'ke' => 'dibatalkan', 'permission' => 'penerimaan-pembiayaan.sahkan', 'alasan' => true],
+        ],
+    ],
+
     // AKPD (langkah 12i): seluruhnya di tangan Kuasa BUD / BUD; tanpa pemisahan tugas karena di banyak daerah
     // satu pejabat yang membuka, mengunci dan memvalidasi. Nilai hanya diubah saat dibuka.
     'akpd' => [

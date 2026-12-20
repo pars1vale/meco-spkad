@@ -34,6 +34,9 @@ class Spp extends Model
         'id_pihak_ketiga',
         'id_kontrak',
         'id_rekening_skpd',
+        'dasar_jenis',
+        'dasar_nomor',
+        'dasar_tanggal',
     ];
 
     /** Diubah hanya oleh service (forceFill): alasan_tolak, nomor_spp, nomor_urut, status */
@@ -43,6 +46,7 @@ class Spp extends Model
         return [
             'tahun_anggaran' => 'integer',
             'tanggal_spp' => 'date',
+            'dasar_tanggal' => 'date',
             'nilai_spp' => 'decimal:2',
         ];
     }

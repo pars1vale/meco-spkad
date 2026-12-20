@@ -66,6 +66,11 @@ return [
         ['judul' => 'Penerimaan Kas (BUD)', 'route' => 'penatausahaan.sts.penerimaan.index', 'permission' => 'sts.terima'],
     ]],
 
+    ['judul' => 'Penatausahaan Pembiayaan', 'ikon' => 'ki-bank', 'anak' => [
+        ['judul' => 'Penerimaan Pembiayaan', 'route' => 'penatausahaan.penerimaan-pembiayaan.index', 'permission' => 'penerimaan-pembiayaan.view',
+            'aktif' => ['penatausahaan.penerimaan-pembiayaan.index', 'penatausahaan.penerimaan-pembiayaan.rincian']],
+    ]],
+
     ['judul' => 'Data Penatausahaan', 'ikon' => 'ki-bank', 'anak' => [
         ['judul' => 'Pihak Ketiga', 'route' => 'penatausahaan.pihak-ketiga.index', 'permission' => 'pihak-ketiga.view'],
         ['judul' => 'Kontrak', 'route' => 'penatausahaan.kontrak.index', 'permission' => 'kontrak.view'],

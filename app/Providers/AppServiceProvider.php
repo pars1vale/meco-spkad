@@ -51,6 +51,7 @@ class AppServiceProvider extends ServiceProvider
             'tbp' => \App\Models\Penatausahaan\Tbp::class,
             'sts' => \App\Models\Penatausahaan\Sts::class,
             'akpd' => \App\Models\Spd\Akpd::class,
+            'penerimaan_pembiayaan' => \App\Models\Penatausahaan\PenerimaanPembiayaan::class,
         ]);
     }
 
