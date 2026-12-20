@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Penatausahaan\BankController;
 use App\Http\Controllers\Penatausahaan\BesaranUpController;
+use App\Http\Controllers\Penatausahaan\DashboardPenatausahaanController;
 use App\Http\Controllers\Penatausahaan\JenisRkudController;
 use App\Http\Controllers\Penatausahaan\KasDaerah;
 use App\Http\Controllers\Penatausahaan\KontrakController;
@@ -20,6 +21,9 @@ use Illuminate\Support\Facades\Route;
 // Langkah 11 Data Penatausahaan (docs/RENCANA_MENU_FITUR_ROLE.md §4.6).
 // Nama route ditulis lengkap (tanpa ->name() grup) karena Route::masterData() menambahkan awalan namanya sendiri.
 Route::prefix('penatausahaan')->group(function () {
+    // 13a Dashboard Penatausahaan (F00)
+    Route::get('dashboard', [DashboardPenatausahaanController::class, 'index'])->middleware('permission:penatausahaan.view')->name('penatausahaan.dashboard');
+
     // 11a Bank & RKUD (kas-daerah.view / .edit). Pilihan bank juga dipakai form rekening SKPD & pihak ketiga.
     Route::get('kas-daerah/bank/pilihan', [BankController::class, 'pilihan'])
         ->middleware('permission:kas-daerah.view|rekening-skpd.view|pihak-ketiga.view')->name('penatausahaan.kas-daerah.bank.pilihan');
