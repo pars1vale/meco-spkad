@@ -10,7 +10,7 @@ use App\Services\Spd\SpdService;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Dpa\DpaTestCase;
 
-/** Langkah 12i1–12i3: AKPD belanja — daftar SKPD, buka (RAK penetapan disalin), perbaikan grid, kunci & validasi, SPD membaca AKPD tervalidasi. */
+/** Langkah 12i1–12i4: AKPD belanja (daftar, buka dari RAK, grid, kunci & validasi, SPD membaca AKPD tervalidasi) & AKPD pendapatan. */
 class AkpdTest extends DpaTestCase
 {
     public function test_daftar_dan_buka_akpd(): void
@@ -168,5 +168,58 @@ class AkpdTest extends DpaTestCase
         $this->assertSame(['dibuka', 'RAK'], [$status(), $tabel()['sumber']]);
         DB::table('jadwal')->where('id', $this->jadwal)->update(['is_dpa_aktif' => false]);
         $aksi('kunci')->assertStatus(422)->assertJsonFragment(['message' => 'Jadwal AKPD ini bukan lagi jadwal DPA aktif. Buka AKPD pada jadwal DPA aktif.']);
+    }
+
+    public function test_akpd_pendapatan(): void
+    {
+        $kb = $this->userUnit('kuasa-bud', $this->unitB);
+        $this->dpaAktif();
+        $res = $this->halaman('/spd/akpd?jenis=pendapatan', $kb)->assertOk()->assertSee('id="akpd_jenis"', false)->assertDontSee('RAK Penetapan');
+        $b = $res->viewData('baris')->sole();
+        $this->assertSame([$this->unitA, '1500000.00', 'belum'], [$b['id_unit'], $b['anggaran'], $b['status']]);
+        $this->assertSame([$this->unitA], $this->halaman('/spd/akpd', $kb)->viewData('baris')->pluck('id_unit')->all());
+
+        // buka: nilai awal dibagi rata Januari–Desember; AKPD belanja SKPD yang sama tetap belum dibuka
+        $this->kirim('POST', '/spd/akpd/buka/'.$this->unitA.'?jenis=pendapatan', user: $kb)->assertOk()
+            ->assertJsonFragment(['message' => 'AKPD pendapatan Dinas Pendidikan dibuka; nilai awal dibagi rata Januari–Desember.']);
+        $akpd = (int) DB::table('akpd')->where('jenis', 'pendapatan')->value('id');
+        $this->assertSame(array_fill(1, 12, '125000.00'), DB::table('akpd_rincian')->where('id_akpd', $akpd)->orderBy('bulan')->pluck('nilai', 'bulan')->all());
+        $this->assertSame('belum', $this->halaman('/spd/akpd', $kb)->viewData('baris')->sole()['status']);
+        $this->kirim('POST', '/spd/akpd/buka/'.$this->unitA.'?jenis=pendapatan', user: $kb)->assertStatus(422)
+            ->assertJsonFragment(['message' => 'AKPD pendapatan Dinas Pendidikan pada jadwal ini sudah dibuka (status: Dibuka).']);
+        $this->kirim('POST', '/spd/akpd/buka/'.$this->unitB.'?jenis=pendapatan', user: $kb)->assertStatus(422)
+            ->assertJsonFragment(['message' => 'SKPD ini belum punya DPA pendapatan yang disahkan pada jadwal DPA aktif.']);
+
+        // grid: seluruh rekening tanpa sub kegiatan
+        $url = "/spd/akpd/$akpd/rincian";
+        $hal = $this->halaman($url, $kb)->assertOk()->assertSee('AKPD Pendapatan – Dinas Pendidikan')->assertSee('Realisasi (STS diterima)')
+            ->assertDontSee('id="akpd_sub"', false)->assertDontSee('id="akpd_ke_rak"', false);
+        $r = $hal->viewData('rincian')->sole();
+        $this->assertSame(['4.1.01.01.01.0001', '1500000.00'], [$r->kode_akun, $r->total_harga]);
+        $this->kirim('PUT', $url, ['nilai' => [$r->id => [1 => 1000000, 7 => 400000]]], $kb)->assertStatus(422)
+            ->assertJsonFragment(['message' => 'Jumlah AKPD tiap rincian harus sama dengan anggaran DPA: Pajak hotel: AKPD Rp 1.400.000,00, anggaran Rp 1.500.000,00.']);
+        $this->kirim('PUT', $url, ['nilai' => [$r->id => [1 => 1000000, 7 => 500000]]], $kb)->assertOk();
+        $this->assertSame([1 => '1000000.00', 7 => '500000.00'], DB::table('akpd_rincian')->where('id_akpd', $akpd)->orderBy('bulan')->pluck('nilai', 'bulan')->all());
+        $this->kirim('POST', "/spd/akpd/$akpd/bagi-rata", [], $kb)->assertOk()->assertJsonFragment(['message' => '1 rincian dibagi rata ke bulan pelaksanaan.']);
+        $this->assertSame(12, DB::table('akpd_rincian')->where('id_akpd', $akpd)->count());
+
+        // posisi per bulan: realisasi dari STS pendapatan diterima BUD menurut bulan tanggal terima
+        $bank = DB::table('bank')->insertGetId(['kode_bank' => '002', 'nama_bank' => 'Bank Papua']);
+        $jr = DB::table('jenis_rkud')->insertGetId(['kode_jenis_rkud' => 'UTAMA', 'nama_jenis_rkud' => 'RKUD Utama']);
+        $rkud = DB::table('rkud')->insertGetId(['id_jenis_rkud' => $jr, 'id_bank' => $bank, 'nama_rekening' => 'Kas Daerah', 'nomor_rekening' => '1']);
+        foreach (['diterima_bud' => 600000, 'diajukan' => 200000] as $st => $nilai) {
+            $sts = DB::table('sts')->insertGetId(['tahun_anggaran' => self::TAHUN, 'id_unit' => $this->unitA, 'jenis' => 'PENDAPATAN', 'tanggal_sts' => '2026-03-10',
+                'id_rkud' => $rkud, 'uraian' => 'Setor', 'total' => $nilai, 'status' => $st, 'tanggal_terima' => $st === 'diterima_bud' ? '2026-03-11' : null]);
+            DB::table('sts_rincian')->insert(['id_sts' => $sts, 'id_dpa_rincian' => $r->id, 'id_akun' => DB::table('akun')->where('kode_akun', '4.1.01.01.01.0001')->value('id'), 'nilai' => $nilai]);
+        }
+        $bulanan = $this->halaman($url, $kb)->viewData('bulanan');
+        $this->assertSame(['0.00', '600000.00', '600000.00', '375000.00', null], [$bulanan[2]['realisasi'], $bulanan[3]['realisasi'], $bulanan[12]['realisasi_kumulatif'], $bulanan[3]['kumulatif'], $bulanan[3]['spd']]);
+
+        // kunci & validasi; SPD belanja tetap memakai RAK
+        $this->kirim('POST', "/spd/akpd/$akpd/aksi/kunci", user: $kb)->assertOk();
+        $this->kirim('POST', "/spd/akpd/$akpd/aksi/validasi", user: $this->bud)->assertOk();
+        $this->assertSame('RAK', app(SpdService::class)->sumberKas($this->jadwal, $this->unitA));
+        $rekap = $this->halaman('/spd/akpd?jenis=pendapatan&tampil=bulan', $kb)->assertOk()->viewData('perBulan')['baris']->sole();
+        $this->assertSame(['AKPD', 'divalidasi', '125000.00', '1500000.00'], [$rekap['sumber'], $rekap['status'], $rekap['bulan'][1], $rekap['jumlah']]);
     }
 }

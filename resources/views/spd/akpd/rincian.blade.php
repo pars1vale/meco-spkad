@@ -1,11 +1,13 @@
-{{-- Langkah 12i2: rincian & perbaikan AKPD belanja satu SKPD. Dirender oleh App\Http\Controllers\Spd\AkpdController::rincian(). --}}
+{{-- Langkah 12i2/12i4: rincian & perbaikan AKPD (belanja / pendapatan) satu SKPD. Dirender oleh App\Http\Controllers\Spd\AkpdController::rincian(). --}}
 @extends('layouts.master')
 
 @php
   use App\Services\Spd\AkpdService;
   $rp = fn ($v) => number_format((float) $v, 2, ',', '.');
   $bulan = AkpdService::BULAN;
-  $total = ['anggaran' => $sub->sum('anggaran'), 'rak' => $sub->sum('rak'), 'akpd' => $sub->sum('akpd')];
+  $total = $belanja ? ['anggaran' => $sub->sum('anggaran'), 'rak' => $sub->sum('rak'), 'akpd' => $sub->sum('akpd')]
+    : ['anggaran' => $rincian->sum('total_harga'), 'rak' => 0, 'akpd' => $rincian->sum(fn ($r) => array_sum(array_map('floatval', $r->akpd)))];
+  $judulJenis = AkpdService::JENIS[$akpd->jenis] ?? $akpd->jenis;
 @endphp
 
 @push('styles')
@@ -30,7 +32,7 @@
         <div class="card-body">
           <div class="d-flex flex-wrap justify-content-between align-items-start gap-4">
             <div>
-              <h3 class="fw-bold text-gray-900 mb-2">AKPD Belanja – {{ $akpd->unit->nama_unit }}</h3>
+              <h3 class="fw-bold text-gray-900 mb-2">AKPD {{ $judulJenis }} – {{ $akpd->unit->nama_unit }}</h3>
               <div class="fs-7 text-muted">{{ $akpd->unit->kode_unit }} · Jadwal: {{ $akpd->jadwal->nama_jadwal }} · TA {{ $akpd->tahun_anggaran }}</div>
               @if ($akpd->alasan)<div class="fs-7 text-muted mt-1">Alasan terakhir: {{ $akpd->alasan }}</div>@endif
             </div>
@@ -41,19 +43,19 @@
                   <button type="button" class="btn btn-sm btn-{{ $a['warna'] }} akpd-aksi" data-aksi="{{ $k }}" data-url="{{ $a['url'] }}" data-label="{{ $a['label'] }}"
                           data-konfirmasi="{{ $a['konfirmasi'] }}" data-alasan="{{ $a['alasan'] ? 1 : 0 }}">{{ $a['label'] }}</button>
                 @endforeach
-                <a href="{{ route('spd.akpd.index') }}" class="btn btn-light btn-sm">Kembali</a>
+                <a href="{{ route('spd.akpd.index', $belanja ? [] : ['jenis' => $akpd->jenis]) }}" class="btn btn-light btn-sm">Kembali</a>
               </div>
             </div>
           </div>
 
           @if ($akpd->status === 'divalidasi')
             <div class="notice bg-light-success rounded border-success border border-dashed p-4 mt-5 fs-6 text-gray-700" id="akpd_dipakai_spd">
-              AKPD ini sudah divalidasi BUD dan menjadi <b>batas anggaran kas SPD</b> SKPD ini.
+              @if ($belanja)AKPD ini sudah divalidasi BUD dan menjadi <b>batas anggaran kas SPD</b> SKPD ini.@else AKPD pendapatan ini sudah divalidasi BUD.@endif
             </div>
           @endif
           <div class="d-flex flex-wrap gap-8 mt-5 fs-6">
             <div><div class="text-muted fs-7">Anggaran DPA</div><div class="fw-bold">{{ $rp($total['anggaran']) }}</div></div>
-            <div><div class="text-muted fs-7">RAK penetapan</div><div class="fw-bold">{{ $rp($total['rak']) }}</div></div>
+            @if ($belanja)<div><div class="text-muted fs-7">RAK penetapan</div><div class="fw-bold">{{ $rp($total['rak']) }}</div></div>@endif
             <div><div class="text-muted fs-7">AKPD</div><div class="fw-bold">{{ $rp($total['akpd']) }}</div></div>
             <div><div class="text-muted fs-7">Selisih anggaran − AKPD</div>
               <div class="fw-bold {{ bccomp((string) $total['anggaran'], (string) $total['akpd'], 2) === 0 ? 'text-success' : 'text-danger' }}">{{ $rp($total['anggaran'] - $total['akpd']) }}</div></div>
@@ -72,7 +74,7 @@
               @endif
             </div>
           @else
-            <div class="notice bg-light-success rounded border-success border border-dashed p-4 mt-5 fs-6 text-gray-700">Seluruh rincian sudah sesuai anggaran DPA dan tidak lebih kecil dari SPD yang terbit.</div>
+            <div class="notice bg-light-success rounded border-success border border-dashed p-4 mt-5 fs-6 text-gray-700">Seluruh rincian sudah sesuai anggaran DPA{{ $belanja ? ' dan tidak lebih kecil dari SPD yang terbit' : '' }}.</div>
           @endif
           @if (! $boleh)
             <div class="notice bg-light-info rounded border-info border border-dashed p-4 mt-4 fs-6 text-gray-700" id="akpd_baca">
@@ -94,18 +96,24 @@
                 </tr>
               </thead>
               <tbody>
-                <tr><td>RAK penetapan</td>@foreach ($bulanan as $x)<td class="text-end">{{ $rp($x['rak']) }}</td>@endforeach</tr>
+                @if ($belanja)<tr><td>RAK penetapan</td>@foreach ($bulanan as $x)<td class="text-end">{{ $rp($x['rak']) }}</td>@endforeach</tr>@endif
                 <tr class="fw-semibold"><td>AKPD</td>@foreach ($bulanan as $x)<td class="text-end">{{ $rp($x['akpd']) }}</td>@endforeach</tr>
                 <tr><td>AKPD kumulatif</td>@foreach ($bulanan as $x)<td class="text-end">{{ $rp($x['kumulatif']) }}</td>@endforeach</tr>
-                <tr><td>SPD terbit kumulatif</td>@foreach ($bulanan as $x)
-                  <td class="text-end {{ $x['spd'] !== null && bccomp($x['spd'], $x['kumulatif'], 2) > 0 ? 'text-danger fw-bold' : '' }}">{{ $x['spd'] === null ? '' : $rp($x['spd']) }}</td>@endforeach</tr>
+                @if ($belanja)
+                  <tr><td>SPD terbit kumulatif</td>@foreach ($bulanan as $x)
+                    <td class="text-end {{ $x['spd'] !== null && bccomp($x['spd'], $x['kumulatif'], 2) > 0 ? 'text-danger fw-bold' : '' }}">{{ $x['spd'] === null ? '' : $rp($x['spd']) }}</td>@endforeach</tr>
+                @else
+                  <tr><td>Realisasi (STS diterima)</td>@foreach ($bulanan as $x)<td class="text-end">{{ $rp($x['realisasi']) }}</td>@endforeach</tr>
+                  <tr><td>Realisasi kumulatif</td>@foreach ($bulanan as $x)<td class="text-end">{{ $rp($x['realisasi_kumulatif']) }}</td>@endforeach</tr>
+                @endif
               </tbody>
             </table>
           </div>
-          <div class="text-muted fs-8 mt-2">SPD terbit = diajukan, diotorisasi atau dikunci; ditampilkan pada bulan akhir periodenya.</div>
+          <div class="text-muted fs-8 mt-2">@if ($belanja)SPD terbit = diajukan, diotorisasi atau dikunci; ditampilkan pada bulan akhir periodenya.@else Realisasi = STS pendapatan yang diterima BUD, menurut bulan tanggal terima.@endif</div>
         </div>
       </div>
 
+      @if ($belanja)
       <div class="card mb-6">
         <div class="card-header min-h-50px"><h3 class="card-title fs-5 fw-bold">Sub Kegiatan ({{ $sub->count() }})</h3></div>
         <div class="card-body pt-2">
@@ -139,14 +147,16 @@
         </div>
       </div>
 
-      @if ($aktif)
+      @endif
+
+      @if ($aktif || ! $belanja)
         <div class="card mb-6">
           <div class="card-header min-h-60px">
-            <h3 class="card-title fs-5 fw-bold d-block">Rencana Kas per Bulan<span class="text-muted fw-normal fs-7 ms-2">{{ $aktif->kode_lengkap }} {{ $aktif->nama_sub_kegiatan }}</span></h3>
+            <h3 class="card-title fs-5 fw-bold d-block">Rencana Kas per Bulan<span class="text-muted fw-normal fs-7 ms-2">{{ $belanja ? $aktif->kode_lengkap.' '.$aktif->nama_sub_kegiatan : 'Rekening pendapatan' }}</span></h3>
             @if ($boleh && $rincian->isNotEmpty())
               <div class="card-toolbar gap-2">
-                <button type="button" class="btn btn-light btn-sm" id="akpd_ke_rak"><i class="ki-outline ki-arrows-circle fs-4"></i> Isi dari RAK</button>
-                <button type="button" class="btn btn-light-primary btn-sm" id="akpd_bagi_semua"><i class="ki-outline ki-abstract-26 fs-4"></i> Bagi rata sub kegiatan</button>
+                @if ($belanja)<button type="button" class="btn btn-light btn-sm" id="akpd_ke_rak"><i class="ki-outline ki-arrows-circle fs-4"></i> Isi dari RAK</button>@endif
+                <button type="button" class="btn btn-light-primary btn-sm" id="akpd_bagi_semua"><i class="ki-outline ki-abstract-26 fs-4"></i> Bagi rata {{ $belanja ? 'sub kegiatan' : 'semua' }}</button>
                 <button type="button" class="btn btn-primary btn-sm" id="akpd_simpan"><i class="ki-outline ki-check fs-4"></i> Simpan</button>
               </div>
             @endif
@@ -170,6 +180,7 @@
                       <td class="akpd-kunci">
                         <div class="text-gray-800 fw-semibold">{{ $r->uraian }}</div>
                         <div class="text-muted">{{ $r->kode_akun }} {{ $r->nama_akun }}</div>
+                        @if ($r->sub_unit)<div class="text-muted fs-8">{{ $r->nama_unit }}</div>@endif
                         @if ($boleh)<a href="#" class="fs-8 akpd-bagi-baris">bagi rata baris ini</a>@endif
                       </td>
                       <td class="text-end fw-semibold">{{ $rp($r->total_harga) }}</td>
@@ -178,9 +189,9 @@
                         <td class="text-end">
                           @if ($boleh)
                             <input type="number" step="0.01" min="0" class="form-control form-control-sm akpd-nilai" data-bulan="{{ $b }}"
-                                   value="{{ $v !== null ? (float) $v : '' }}" title="RAK penetapan: {{ $asal !== null ? $rp($asal) : '0' }}">
+                                   value="{{ $v !== null ? (float) $v : '' }}" @if ($belanja) title="RAK penetapan: {{ $asal !== null ? $rp($asal) : '0' }}" @endif>
                           @else
-                            <span title="RAK penetapan: {{ $asal !== null ? $rp($asal) : '0' }}" class="{{ bccomp((string) ($v ?? 0), (string) ($asal ?? 0), 2) !== 0 ? 'text-warning fw-bold' : '' }}">{{ $v !== null ? $rp($v) : '-' }}</span>
+                            <span @if ($belanja) title="RAK penetapan: {{ $asal !== null ? $rp($asal) : '0' }}" @endif class="{{ $belanja && bccomp((string) ($v ?? 0), (string) ($asal ?? 0), 2) !== 0 ? 'text-warning fw-bold' : '' }}">{{ $v !== null ? $rp($v) : '-' }}</span>
                           @endif
                         </td>
                       @endforeach
@@ -200,7 +211,7 @@
                 </tfoot>
               </table>
             </div>
-            <div class="text-muted fs-8 mt-2">Arahkan kursor ke nilai bulan untuk melihat RAK penetapan; sel yang berbeda dari RAK ditandai kuning.</div>
+            @if ($belanja)<div class="text-muted fs-8 mt-2">Arahkan kursor ke nilai bulan untuk melihat RAK penetapan; sel yang berbeda dari RAK ditandai kuning.</div>@endif
           </div>
         </div>
       @endif
@@ -262,7 +273,7 @@
           let jml = 0;
           $(this).find('.akpd-nilai').each(function () {
             const v = sen(this.value); jml += v; bulan[this.dataset.bulan] += v;
-            $(this).toggleClass('akpd-ubah', v !== sen(rak[this.dataset.bulan]));
+            if (cfg.belanja) $(this).toggleClass('akpd-ubah', v !== sen(rak[this.dataset.bulan]));
           });
           const sisa = sen(this.dataset.total) - jml;
           semua += jml; selisih += Math.abs(sisa);
@@ -313,7 +324,8 @@
 
       $('#akpd_bagi_semua').on('click', async function () {
         const r = await Swal.fire({
-          title: 'Bagi rata sub kegiatan?', text: 'AKPD seluruh rincian sub kegiatan ini ditimpa dengan pembagian rata ke bulan pelaksanaan.', icon: 'warning',
+          title: cfg.belanja ? 'Bagi rata sub kegiatan?' : 'Bagi rata semua rekening?',
+          text: cfg.belanja ? 'AKPD seluruh rincian sub kegiatan ini ditimpa dengan pembagian rata ke bulan pelaksanaan.' : 'AKPD seluruh rekening pendapatan ditimpa dengan pembagian rata Januari–Desember.', icon: 'warning',
           showCancelButton: true, confirmButtonText: 'Ya, bagi rata', cancelButtonText: 'Batal', buttonsStyling: false,
           customClass: { confirmButton: 'btn btn-primary', cancelButton: 'btn btn-secondary' },
         });

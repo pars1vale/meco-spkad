@@ -16,7 +16,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Langkah 12i: Anggaran Kas Pemerintah Daerah (AKPD) belanja, acuan SIPD-RI.
+ * Langkah 12i: Anggaran Kas Pemerintah Daerah (AKPD) belanja & pendapatan, acuan SIPD-RI.
  *
  * Satu AKPD per jadwal DPA aktif × SKPD (unit tanpa induk, mencakup sub unitnya) × jenis. Dikelola hanya oleh Kuasa
  * BUD / BUD (permission akpd.*; super-admin lewat Gate::before). Saat dibuka, RAK penetapan (rak_rincian lewat
@@ -31,6 +31,10 @@ use Illuminate\Support\Facades\DB;
  * Kunci & validasi (12i3): kunci (Kuasa BUD / BUD) dan validasi (BUD) mensyaratkan jadwal AKPD masih DPA aktif, seluruh
  * rincian Σ AKPD = anggaran, dan tidak ada SPD terbit yang melebihi AKPD. Buka ulang / batal validasi wajib alasan.
  * AKPD divalidasi menjadi batas anggaran kas SPD SKPD itu (SpdService::dasarDpa); selainnya SPD memakai RAK penetapan.
+ *
+ * Pendapatan (12i4): rincian DPA pendapatan sah SKPD (+ sub unit) per bulan. RKA pendapatan tidak punya rencana per bulan,
+ * jadi saat dibuka nilai awal dibagi rata Januari–Desember (sen, sisa ke Desember). Tanpa sub kegiatan & tanpa batas SPD;
+ * posisi per bulan membandingkan AKPD dengan realisasi (STS pendapatan diterima BUD menurut tanggal terima).
  */
 class AkpdService
 {
@@ -38,7 +42,10 @@ class AkpdService
 
     public const WARNA = ['belum' => 'secondary', 'dibuka' => 'primary', 'dikunci' => 'warning', 'divalidasi' => 'success'];
 
-    public const JENIS = 'belanja'; // AKPD pendapatan & pembiayaan menyusul (12i4, 12i5)
+    public const BELANJA = 'belanja';
+
+    /** Jenis AKPD yang sudah didukung; pembiayaan menyusul (12i5). */
+    public const JENIS = ['belanja' => 'Belanja', 'pendapatan' => 'Pendapatan'];
 
     /** SPD yang sudah mengikat anggaran kas: tidak boleh dilampaui ke bawah oleh perbaikan AKPD. */
     public const SPD_TERBIT = ['diajukan', 'diotorisasi_bud', 'dikunci'];
@@ -64,7 +71,7 @@ class AkpdService
      *
      * @return array{baris: Collection<int, array<string, mixed>>, total: array<string, string>}
      */
-    public function daftar(User $user, int $tahun, array $f = []): array
+    public function daftar(User $user, int $tahun, array $f = [], string $jenis = self::BELANJA): array
     {
         $kosong = ['baris' => collect(), 'total' => ['anggaran' => '0.00', 'rak' => '0.00', 'akpd' => '0.00']];
         $jadwal = $this->jadwal($tahun);
@@ -73,14 +80,14 @@ class AkpdService
         }
 
         $rak = DB::table('rak_rincian')->groupBy('id_rincian')->selectRaw('id_rincian, SUM(nilai) AS nilai');
-        $dasar = $this->dasar($jadwal->id)
+        $dasar = $this->dasar($jadwal->id, $jenis)
             ->leftJoinSub($rak, 'rak', 'rak.id_rincian', '=', 'r.id_rincian_asal')
             ->when(! $user->aksesSemuaUnit(), fn ($q) => $q->whereIn(DB::raw('COALESCE(u.id_induk, u.id)'), $user->unitIdsAkses($tahun) ?: [0]))
             ->groupBy(DB::raw('COALESCE(u.id_induk, u.id)'))
             ->selectRaw('COALESCE(u.id_induk, u.id) AS id_skpd, SUM(r.total_harga) AS anggaran, SUM(COALESCE(rak.nilai, 0)) AS rak, COUNT(r.id) AS jumlah_rincian')
             ->get()->keyBy('id_skpd');
 
-        $akpd = Akpd::query()->where('id_jadwal', $jadwal->id)->where('jenis', self::JENIS)->whereIn('id_unit', $dasar->keys())
+        $akpd = Akpd::query()->where('id_jadwal', $jadwal->id)->where('jenis', $jenis)->whereIn('id_unit', $dasar->keys())
             ->withSum('rincian as total', 'nilai')->get()->keyBy('id_unit');
         $unit = Unit::query()->whereIn('id', $dasar->keys())->orderBy('kode_unit')->get(['id', 'kode_unit', 'nama_unit']);
 
@@ -110,31 +117,45 @@ class AkpdService
         return array_map(fn ($s) => $baris->where('status', $s)->count(), array_combine(array_keys(self::STATUS), array_keys(self::STATUS)));
     }
 
-    /** Buka AKPD SKPD pada jadwal DPA aktif: dokumen lahir berstatus dibuka dan RAK penetapan disalin. */
-    public function buka(int $idUnit, int $tahun): Akpd
+    /**
+     * Buka AKPD SKPD pada jadwal DPA aktif: dokumen lahir berstatus dibuka; belanja menyalin RAK penetapan, pendapatan
+     * dibagi rata Januari–Desember.
+     */
+    public function buka(int $idUnit, int $tahun, string $jenis = self::BELANJA): Akpd
     {
+        if (! isset(self::JENIS[$jenis])) {
+            throw new AturanBisnisException('Jenis AKPD tidak dikenal.');
+        }
         $jadwal = $this->jadwal($tahun) ?? throw new AturanBisnisException('Belum ada jadwal DPA aktif pada TA '.$tahun.'. Jadikan jadwal DPA aktif di menu Penjadwalan.');
         $unit = Unit::query()->where('tahun_anggaran', $tahun)->aksesUnit()->find($idUnit)
             ?? throw new AturanBisnisException('Unit tidak ditemukan pada TA aktif atau di luar cakupan akses Anda.');
         if ($unit->id_induk !== null) {
             throw new AturanBisnisException('AKPD dibuka per SKPD; sub unit ikut dalam AKPD SKPD induknya.');
         }
-        if (! $this->dasar($jadwal->id)->where(fn ($q) => $q->where('u.id', $unit->id)->orWhere('u.id_induk', $unit->id))->exists()) {
-            throw new AturanBisnisException('SKPD ini belum punya DPA belanja yang disahkan pada jadwal DPA aktif.');
+        if (! $this->dasar($jadwal->id, $jenis)->where(fn ($q) => $q->where('u.id', $unit->id)->orWhere('u.id_induk', $unit->id))->exists()) {
+            throw new AturanBisnisException("SKPD ini belum punya DPA $jenis yang disahkan pada jadwal DPA aktif.");
         }
 
-        return DB::transaction(function () use ($jadwal, $unit, $tahun) {
-            $ada = Akpd::withTrashed()->where('id_jadwal', $jadwal->id)->where('id_unit', $unit->id)->where('jenis', self::JENIS)->lockForUpdate()->first();
+        return DB::transaction(function () use ($jadwal, $unit, $tahun, $jenis) {
+            $ada = Akpd::withTrashed()->where('id_jadwal', $jadwal->id)->where('id_unit', $unit->id)->where('jenis', $jenis)->lockForUpdate()->first();
             if ($ada) {
-                throw new AturanBisnisException('AKPD '.$unit->nama_unit.' pada jadwal ini sudah dibuka (status: '.(self::STATUS[$ada->status] ?? $ada->status).').');
+                throw new AturanBisnisException('AKPD '.($jenis === self::BELANJA ? '' : $jenis.' ').$unit->nama_unit.' pada jadwal ini sudah dibuka (status: '.(self::STATUS[$ada->status] ?? $ada->status).').');
             }
 
-            $akpd = new Akpd(['id_jadwal' => $jadwal->id, 'tahun_anggaran' => $tahun, 'id_unit' => $unit->id, 'jenis' => self::JENIS]);
+            $akpd = new Akpd(['id_jadwal' => $jadwal->id, 'tahun_anggaran' => $tahun, 'id_unit' => $unit->id, 'jenis' => $jenis]);
             $this->workflow->catatPembuatan($akpd, 'buka');
+
+            if ($jenis !== self::BELANJA) {
+                foreach ($this->rincianSkpd($akpd)->get(['r.id', 'r.total_harga']) as $r) {
+                    $this->tulis($akpd, (int) $r->id, RakService::rata((string) $r->total_harga, 1, 12));
+                }
+
+                return $akpd;
+            }
 
             $sekarang = now();
             DB::table('akpd_rincian')->insertUsing(['id_akpd', 'id_dpa_rincian', 'bulan', 'nilai', 'created_at', 'updated_at'],
-                $this->dasar($jadwal->id)
+                $this->dasar($jadwal->id, $jenis)
                     ->join('rak_rincian as k', 'k.id_rincian', '=', 'r.id_rincian_asal')
                     ->where(fn ($q) => $q->where('u.id', $unit->id)->orWhere('u.id_induk', $unit->id))
                     ->where('k.nilai', '<>', 0)
@@ -175,16 +196,17 @@ class AkpdService
     }
 
     /**
-     * Rincian DPA satu sub kegiatan beserta RAK & AKPD per bulan.
+     * Rincian DPA satu sub kegiatan (belanja) atau seluruh rincian SKPD (pendapatan, $idSubKegBl null) beserta RAK & AKPD
+     * per bulan.
      *
-     * @return Collection<int, object> tiap baris: id, kode_akun, nama_akun, uraian, total_harga, rak[bulan], akpd[bulan]
+     * @return Collection<int, object> tiap baris: id, kode_akun, nama_akun, uraian, total_harga, nama_unit, sub_unit, rak[bulan], akpd[bulan]
      */
-    public function rincian(Akpd $akpd, int $idSubKegBl): Collection
+    public function rincian(Akpd $akpd, ?int $idSubKegBl = null): Collection
     {
-        $baris = $this->rincianSkpd($akpd)->where('d.id_sub_keg_bl', $idSubKegBl)
+        $baris = $this->rincianSkpd($akpd)->when($idSubKegBl !== null, fn ($q) => $q->where('d.id_sub_keg_bl', $idSubKegBl))
             ->join('akun as a', 'a.id', '=', 'r.id_akun')
-            ->orderBy('r.urutan')->orderBy('r.id')
-            ->get(['r.id', 'r.id_rincian_asal', 'a.kode_akun', 'a.nama_akun', 'r.uraian', 'r.total_harga']);
+            ->orderBy('u.kode_unit')->orderBy('a.kode_akun')->orderBy('r.urutan')->orderBy('r.id')
+            ->get(['r.id', 'r.id_rincian_asal', 'a.kode_akun', 'a.nama_akun', 'r.uraian', 'r.total_harga', 'u.nama_unit', DB::raw('u.id_induk IS NOT NULL AS sub_unit')]);
         $rak = DB::table('rak_rincian')->whereIn('id_rincian', $baris->pluck('id_rincian_asal')->filter())->get()->groupBy('id_rincian');
         $isi = DB::table('akpd_rincian')->where('id_akpd', $akpd->id)->whereIn('id_dpa_rincian', $baris->pluck('id'))->get()->groupBy('id_dpa_rincian');
 
@@ -195,9 +217,10 @@ class AkpdService
     }
 
     /**
-     * Posisi per bulan seluruh SKPD: RAK, AKPD, AKPD kumulatif, SPD terbit kumulatif s.d. akhir periode SPD.
+     * Posisi per bulan seluruh SKPD: RAK, AKPD, AKPD kumulatif, SPD terbit kumulatif s.d. akhir periode SPD (belanja);
+     * untuk pendapatan kolom realisasi = STS pendapatan diterima BUD (menurut bulan tanggal terima) & kumulatifnya.
      *
-     * @return array<int, array<string, string|null>> bulan => [rak, akpd, kumulatif, spd]
+     * @return array<int, array<string, string|null>> bulan => [rak, akpd, kumulatif, spd, realisasi, realisasi_kumulatif]
      */
     public function bulanan(Akpd $akpd): array
     {
@@ -207,15 +230,26 @@ class AkpdService
         $spd = DB::table('spd_rincian as r')->join('spd as p', 'p.id', '=', 'r.id_spd')
             ->where('p.id_unit', $akpd->id_unit)->where('p.tahun_anggaran', $akpd->tahun_anggaran)->whereIn('p.status', self::SPD_TERBIT)->whereNull('p.deleted_at')
             ->groupBy('p.periode_bulan_akhir')->selectRaw('p.periode_bulan_akhir AS bulan, SUM(r.nilai) AS nilai')->pluck('nilai', 'bulan');
+        if ($akpd->jenis !== self::BELANJA) {
+            $spd = collect();
+        }
+        $realisasi = $akpd->jenis === 'pendapatan' ? DB::table('sts_rincian as r')->join('sts as t', 't.id', '=', 'r.id_sts')
+            ->join('unit as u', 'u.id', '=', 't.id_unit')
+            ->where('t.tahun_anggaran', $akpd->tahun_anggaran)->where('t.jenis', 'PENDAPATAN')->where('t.status', 'diterima_bud')->whereNull('t.deleted_at')
+            ->where(fn ($q) => $q->where('u.id', $akpd->id_unit)->orWhere('u.id_induk', $akpd->id_unit))
+            ->groupBy(DB::raw('MONTH(t.tanggal_terima)'))->selectRaw('MONTH(t.tanggal_terima) AS bulan, SUM(r.nilai) AS nilai')->pluck('nilai', 'bulan') : collect();
 
         $hasil = [];
         $kum = '0.00';
         $kumSpd = '0.00';
+        $kumReal = '0.00';
         foreach (array_keys(self::BULAN) as $b) {
             $kum = bcadd($kum, self::uang($isi[$b] ?? 0), 2);
             $adaSpd = isset($spd[$b]);
             $kumSpd = bcadd($kumSpd, self::uang($spd[$b] ?? 0), 2);
-            $hasil[$b] = ['rak' => self::uang($rak[$b] ?? 0), 'akpd' => self::uang($isi[$b] ?? 0), 'kumulatif' => $kum, 'spd' => $adaSpd ? $kumSpd : null];
+            $kumReal = bcadd($kumReal, self::uang($realisasi[$b] ?? 0), 2);
+            $hasil[$b] = ['rak' => self::uang($rak[$b] ?? 0), 'akpd' => self::uang($isi[$b] ?? 0), 'kumulatif' => $kum, 'spd' => $adaSpd ? $kumSpd : null,
+                'realisasi' => self::uang($realisasi[$b] ?? 0), 'realisasi_kumulatif' => $kumReal];
         }
 
         return $hasil;
@@ -240,7 +274,7 @@ class AkpdService
             $masalah = [];
 
             foreach ($nilai as $id => $bulan) {
-                $r = $rincian->get((int) $id) ?? throw new AturanBisnisException('Rincian tidak termasuk DPA belanja SKPD pada AKPD ini.');
+                $r = $rincian->get((int) $id) ?? throw new AturanBisnisException("Rincian tidak termasuk DPA {$akpd->jenis} SKPD pada AKPD ini.");
                 $baris = [];
                 foreach (array_keys(self::BULAN) as $b) {
                     $v = self::uang(($bulan[$b] ?? $bulan[(string) $b] ?? '0') ?: '0');
@@ -268,14 +302,29 @@ class AkpdService
     }
 
     /**
-     * Bagi rata rincian satu sub kegiatan (atau rincian tertentu di dalamnya) ke bulan pelaksanaan; nilai lama ditimpa.
+     * Bagi rata ke bulan pelaksanaan, nilai lama ditimpa. Belanja: rincian satu sub kegiatan (wajib) atau rincian tertentu
+     * di dalamnya; pendapatan: seluruh rincian atau rincian tertentu, Januari–Desember.
      *
      * @param  array<int, int>|null  $ids  id_dpa_rincian
      */
-    public function bagiRata(Akpd $akpd, int $idSubKegBl, ?array $ids = null): int
+    public function bagiRata(Akpd $akpd, ?int $idSubKegBl, ?array $ids = null): int
     {
         return DB::transaction(function () use ($akpd, $idSubKegBl, $ids) {
             $akpd = $this->kunci($akpd);
+            if ($akpd->jenis !== self::BELANJA) {
+                $daftar = $this->rincianSkpd($akpd)->when($ids !== null, fn ($q) => $q->whereIn('r.id', $ids ?: [0]))->get(['r.id', 'r.total_harga']);
+                if ($daftar->isEmpty()) {
+                    throw new AturanBisnisException("Rincian tidak termasuk DPA {$akpd->jenis} SKPD pada AKPD ini.");
+                }
+                foreach ($daftar as $r) {
+                    $this->tulis($akpd, (int) $r->id, RakService::rata((string) $r->total_harga, 1, 12));
+                }
+
+                return $daftar->count();
+            }
+            if ($idSubKegBl === null) {
+                throw new AturanBisnisException('Pilih sub kegiatan yang dibagi rata.');
+            }
             $daftar = $this->rincianSkpd($akpd)->where('d.id_sub_keg_bl', $idSubKegBl)
                 ->join('sub_keg_bl as s', 's.id', '=', 'd.id_sub_keg_bl')
                 ->when($ids !== null, fn ($q) => $q->whereIn('r.id', $ids ?: [0]))
@@ -319,6 +368,9 @@ class AkpdService
      */
     public function cekSpd(Akpd $akpd): array
     {
+        if ($akpd->jenis !== self::BELANJA) {
+            return [];
+        }
         $kebijakan = app(KebijakanSpdService::class)->kebijakan($akpd->tahun_anggaran);
         if ($kebijakan === null) {
             return [];
@@ -419,13 +471,13 @@ class AkpdService
      * @param  Collection<int, array<string, mixed>>  $baris
      * @return array{baris: Collection<int, array<string, mixed>>, total: array<int, string>}
      */
-    public function perBulan(Collection $baris, int $tahun): array
+    public function perBulan(Collection $baris, int $tahun, string $jenis = self::BELANJA): array
     {
         $jadwal = $this->jadwal($tahun);
         if ($jadwal === null || $baris->isEmpty()) {
             return ['baris' => collect(), 'total' => array_fill_keys(array_keys(self::BULAN), '0.00')];
         }
-        $rak = $this->dasar($jadwal->id)->join('rak_rincian as k', 'k.id_rincian', '=', 'r.id_rincian_asal')
+        $rak = $this->dasar($jadwal->id, $jenis)->join('rak_rincian as k', 'k.id_rincian', '=', 'r.id_rincian_asal')
             ->whereIn(DB::raw('COALESCE(u.id_induk, u.id)'), $baris->pluck('id_unit'))
             ->groupBy(DB::raw('COALESCE(u.id_induk, u.id)'), 'k.bulan')
             ->selectRaw('COALESCE(u.id_induk, u.id) AS id_skpd, k.bulan, SUM(k.nilai) AS nilai')->get()
@@ -435,9 +487,9 @@ class AkpdService
             ->groupBy('id_akpd')->map(fn ($c) => $c->pluck('nilai', 'bulan'));
 
         $total = array_fill_keys(array_keys(self::BULAN), '0.00');
-        $hasil = $baris->map(function (array $b) use ($rak, $akpd, &$total) {
+        $hasil = $baris->map(function (array $b) use ($rak, $akpd, $jenis, &$total) {
             $sumber = $b['id_akpd'] ? ($akpd[$b['id_akpd']] ?? collect()) : ($rak[$b['id_unit']] ?? collect());
-            $b['sumber'] = $b['id_akpd'] ? 'AKPD' : 'RAK';
+            $b['sumber'] = $b['id_akpd'] ? 'AKPD' : ($jenis === self::BELANJA ? 'RAK' : '–');
             $b['bulan'] = [];
             foreach (array_keys(self::BULAN) as $m) {
                 $b['bulan'][$m] = self::uang($sumber[$m] ?? 0);
@@ -454,15 +506,15 @@ class AkpdService
     /** Selisih anggaran DPA − AKPD SKPD (untuk pesan setelah dibuka). */
     public function selisih(Akpd $akpd): string
     {
-        $anggaran = $this->dasar($akpd->id_jadwal)->where(fn ($q) => $q->where('u.id', $akpd->id_unit)->orWhere('u.id_induk', $akpd->id_unit))->sum('r.total_harga');
+        $anggaran = $this->dasar($akpd->id_jadwal, $akpd->jenis)->where(fn ($q) => $q->where('u.id', $akpd->id_unit)->orWhere('u.id_induk', $akpd->id_unit))->sum('r.total_harga');
 
         return bcsub(self::uang($anggaran), self::uang($akpd->rincian()->sum('nilai')), 2);
     }
 
-    /** Rincian DPA belanja sah SKPD AKPD (termasuk sub unit) pada jadwal AKPD. */
+    /** Rincian DPA sah jenis AKPD milik SKPD AKPD (termasuk sub unit) pada jadwal AKPD. */
     private function rincianSkpd(Akpd $akpd): Builder
     {
-        return $this->dasar($akpd->id_jadwal)->where(fn ($q) => $q->where('u.id', $akpd->id_unit)->orWhere('u.id_induk', $akpd->id_unit));
+        return $this->dasar($akpd->id_jadwal, $akpd->jenis)->where(fn ($q) => $q->where('u.id', $akpd->id_unit)->orWhere('u.id_induk', $akpd->id_unit));
     }
 
     private function kunci(Akpd $akpd): Akpd
@@ -504,13 +556,13 @@ class AkpdService
         return 'Rp '.number_format((float) $v, 2, ',', '.');
     }
 
-    /** Rincian DPA belanja sah pada jadwal (alias d = dpa, r = dpa_rincian, u = unit dokumen DPA). */
-    private function dasar(int $idJadwal): Builder
+    /** Rincian DPA sah jenis tertentu pada jadwal (alias d = dpa, r = dpa_rincian, u = unit dokumen DPA). */
+    private function dasar(int $idJadwal, string $jenis = self::BELANJA): Builder
     {
         return DB::table('dpa as d')
             ->join('dpa_rincian as r', 'r.id_dpa', '=', 'd.id')
             ->join('unit as u', 'u.id', '=', 'd.id_unit')
-            ->where('d.id_jadwal', $idJadwal)->where('d.jenis', 'belanja')->whereIn('d.status', DpaService::STATUS_SAH)->whereNull('d.deleted_at');
+            ->where('d.id_jadwal', $idJadwal)->where('d.jenis', $jenis)->whereIn('d.status', DpaService::STATUS_SAH)->whereNull('d.deleted_at');
     }
 
     private static function uang(mixed $v): string

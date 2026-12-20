@@ -35,15 +35,18 @@ class AkpdController extends Controller
             'status' => ['nullable', Rule::in(array_keys(AkpdService::STATUS))],
             'q' => 'nullable|string|max:100',
             'tampil' => ['nullable', Rule::in(['ringkas', 'bulan'])],
+            'jenis' => ['nullable', Rule::in(array_keys(AkpdService::JENIS))],
         ]);
+        $jenis = $f['jenis'] ?? AkpdService::BELANJA;
         $tahun = (int) session('tahun_anggaran', now()->year);
-        $semua = $this->akpd->daftar($request->user(), $tahun);
-        $hasil = empty($f['status']) && empty($f['q']) ? $semua : $this->akpd->daftar($request->user(), $tahun, $f);
+        $semua = $this->akpd->daftar($request->user(), $tahun, [], $jenis);
+        $hasil = empty($f['status']) && empty($f['q']) ? $semua : $this->akpd->daftar($request->user(), $tahun, $f, $jenis);
 
-        $bulan = ($f['tampil'] ?? '') === 'bulan' ? $this->akpd->perBulan($hasil['baris'], $tahun) : null;
+        $bulan = ($f['tampil'] ?? '') === 'bulan' ? $this->akpd->perBulan($hasil['baris'], $tahun, $jenis) : null;
 
         return view('spd.akpd.index', $hasil + [
             'f' => $f,
+            'jenis' => $jenis,
             'perBulan' => $bulan,
             'jadwal' => $this->akpd->jadwal($tahun),
             'ringkas' => $this->akpd->ringkasStatus($semua['baris']),
@@ -53,9 +56,11 @@ class AkpdController extends Controller
 
     public function buka(Request $request, int $unit): JsonResponse
     {
-        $akpd = $this->akpd->buka($unit, (int) session('tahun_anggaran', now()->year));
+        $jenis = $request->validate(['jenis' => ['nullable', Rule::in(array_keys(AkpdService::JENIS))]])['jenis'] ?? AkpdService::BELANJA;
+        $akpd = $this->akpd->buka($unit, (int) session('tahun_anggaran', now()->year), $jenis);
         $selisih = $this->akpd->selisih($akpd);
-        $pesan = 'AKPD '.$akpd->unit->nama_unit.' dibuka; RAK penetapan disalin.';
+        $pesan = $jenis === AkpdService::BELANJA ? 'AKPD '.$akpd->unit->nama_unit.' dibuka; RAK penetapan disalin.'
+            : 'AKPD '.$jenis.' '.$akpd->unit->nama_unit.' dibuka; nilai awal dibagi rata Januari–Desember.';
         if (bccomp($selisih, '0', 2) !== 0) {
             $pesan .= ' Masih ada selisih anggaran DPA − AKPD sebesar Rp '.number_format((float) $selisih, 2, ',', '.').' yang perlu diperbaiki.';
         }
@@ -66,7 +71,8 @@ class AkpdController extends Controller
     public function rincian(Request $request, int $id): View
     {
         $akpd = $this->akpd->cari($id);
-        $sub = $this->akpd->subKegiatan($akpd);
+        $belanja = $akpd->jenis === AkpdService::BELANJA;
+        $sub = $belanja ? $this->akpd->subKegiatan($akpd) : collect();
         $pilih = (int) $request->integer('sub');
         $aktif = $sub->firstWhere('id', $pilih) ?? $sub->first(fn ($s) => (int) $s->selisih > 0) ?? $sub->first();
         $boleh = $request->user()->can('akpd.edit') && $this->akpd->bolehUbah($akpd);
@@ -75,7 +81,8 @@ class AkpdController extends Controller
             'akpd' => $akpd,
             'sub' => $sub,
             'aktif' => $aktif,
-            'rincian' => $aktif ? $this->akpd->rincian($akpd, (int) $aktif->id) : collect(),
+            'belanja' => $belanja,
+            'rincian' => $belanja ? ($aktif ? $this->akpd->rincian($akpd, (int) $aktif->id) : collect()) : $this->akpd->rincian($akpd),
             'bulanan' => $this->akpd->bulanan($akpd),
             'masalah' => $this->akpd->masalah($akpd),
             'boleh' => $boleh,
@@ -84,6 +91,7 @@ class AkpdController extends Controller
                 'csrf' => csrf_token(),
                 'url' => ['simpan' => route('spd.akpd.simpan', $akpd->id), 'bagi_rata' => route('spd.akpd.bagi-rata', $akpd->id)],
                 'sub' => $aktif?->id,
+                'belanja' => $belanja,
             ],
         ]);
     }
@@ -97,8 +105,8 @@ class AkpdController extends Controller
 
     public function bagiRata(Request $request, int $id): JsonResponse
     {
-        $d = $request->validate(['sub' => 'required|integer', 'ids' => 'nullable|array', 'ids.*' => 'integer']);
-        $n = $this->akpd->bagiRata($this->akpd->cari($id), (int) $d['sub'], $d['ids'] ?? null);
+        $d = $request->validate(['sub' => 'nullable|integer', 'ids' => 'nullable|array', 'ids.*' => 'integer']);
+        $n = $this->akpd->bagiRata($this->akpd->cari($id), isset($d['sub']) ? (int) $d['sub'] : null, $d['ids'] ?? null);
 
         return response()->json(['message' => "$n rincian dibagi rata ke bulan pelaksanaan."]);
     }

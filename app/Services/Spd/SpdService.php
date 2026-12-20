@@ -317,7 +317,7 @@ class SpdService extends MasterDataService
 
     private function akpdValid(int $idJadwal, int $idUnit): ?int
     {
-        $id = Akpd::query()->where('id_jadwal', $idJadwal)->where('id_unit', $idUnit)->where('jenis', AkpdService::JENIS)
+        $id = Akpd::query()->where('id_jadwal', $idJadwal)->where('id_unit', $idUnit)->where('jenis', AkpdService::BELANJA)
             ->where('status', 'divalidasi')->value('id');
 
         return $id === null ? null : (int) $id;
