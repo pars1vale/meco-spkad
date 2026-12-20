@@ -15,6 +15,7 @@ use App\Http\Controllers\Penatausahaan\Sp2dController;
 use App\Http\Controllers\Penatausahaan\SpjController;
 use App\Http\Controllers\Penatausahaan\SpmController;
 use App\Http\Controllers\Penatausahaan\SppController;
+use App\Http\Controllers\Penatausahaan\TbpController;
 use App\Http\Controllers\Penatausahaan\VerifikasiSppController;
 use Illuminate\Support\Facades\Route;
 
@@ -93,4 +94,13 @@ Route::prefix('penatausahaan')->group(function () {
             ->middleware('permission:spj.ajukan|spj.sahkan')->name('penatausahaan.spj.aksi');
     });
     Route::masterData('spj', SpjController::class, 'penatausahaan.spj', SpjController::IZIN);
+
+    // 12g2 TBP (P01): bendahara penerimaan mencatat penerimaan pendapatan per rekening DPA pendapatan, menerbitkan / membatalkan.
+    Route::prefix('tbp')->controller(TbpController::class)->group(function () {
+        Route::get('{id}/rincian', 'rincian')->whereNumber('id')->middleware('permission:tbp.view')->name('penatausahaan.tbp.rincian');
+        Route::put('{id}/rincian', 'simpanRincian')->whereNumber('id')->middleware('permission:tbp.edit')->name('penatausahaan.tbp.rincian.simpan');
+        Route::post('{id}/aksi/{aksi}', 'aksi')->whereNumber('id')->where('aksi', 'terbitkan|batal')
+            ->middleware('permission:tbp.terbitkan|tbp.batal')->name('penatausahaan.tbp.aksi');
+    });
+    Route::masterData('tbp', TbpController::class, 'penatausahaan.tbp', TbpController::IZIN);
 });
