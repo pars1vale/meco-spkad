@@ -19,7 +19,7 @@
 
       <div class="row g-5 mb-6">
         @foreach ($kartu as $k)
-          <div class="col-xl-3 col-md-6">
+          <div class="{{ count($kartu) > 4 ? 'col-xxl col-xl-4' : 'col-xl-3' }} col-md-6">
             <div class="card h-100" data-kartu="{{ $k['kunci'] }}">
               <div class="card-body d-flex align-items-center py-5 px-6">
                 <div class="symbol symbol-50px me-4">

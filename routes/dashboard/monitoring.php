@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Monitoring\RealisasiPendapatanController;
 use App\Http\Controllers\Monitoring\SisaPaguController;
 use Illuminate\Support\Facades\Route;
 
@@ -7,4 +8,6 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('monitoring')->group(function () {
     // 13c Monitoring Sisa Pagu (F15)
     Route::get('sisa-pagu', SisaPaguController::class)->middleware('permission:monitoring-pagu.view')->name('monitoring.sisa-pagu');
+    // 12g5 Monitoring Realisasi Pendapatan (P05)
+    Route::get('realisasi-pendapatan', RealisasiPendapatanController::class)->middleware('permission:monitoring-pendapatan.view')->name('monitoring.realisasi-pendapatan');
 });

@@ -6,6 +6,8 @@ use App\Models\Penatausahaan\Sp2d;
 use App\Models\Penatausahaan\Spj;
 use App\Models\Penatausahaan\Spm;
 use App\Models\Penatausahaan\Spp;
+use App\Models\Penatausahaan\Sts;
+use App\Models\Penatausahaan\Tbp;
 use App\Models\Spd\Spd;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -13,7 +15,8 @@ use Illuminate\Database\Eloquent\Builder;
 /**
  * Langkah 13a: Dashboard Penatausahaan (F00). Semua angka pada TA aktif dan dibatasi cakupan unit user.
  *
- *  - kartu: SPP menunggu verifikasi, SPM menunggu BUD, SP2D terbit bulan ini, SPJ UP/GU belum di-GU-kan
+ *  - kartu: SPP menunggu verifikasi, SPM menunggu BUD, SP2D terbit bulan ini, SPJ UP/GU belum di-GU-kan,
+ *           dan (12g5, bagi yang dapat melihat penerimaan) pendapatan diterima BUD
  *  - tugas saya: antrian yang menunggu tindakan user, hanya untuk permission yang ia punya
  *  - grafik: Σ netto SP2D terbit/cair per bulan, LS vs UP/GU/TU
  */
@@ -33,7 +36,7 @@ class DashboardPenatausahaanService
         $sp2dBulan = $this->sp2d()->whereIn('sp2d.status', SisaPaguService::SP2D_SAH)->whereMonth('sp2d.tanggal_sp2d', $bulan)
             ->whereYear('sp2d.tanggal_sp2d', $this->tahun);
 
-        return [
+        $kartu = [
             $this->satuKartu('spp_menunggu', 'SPP menunggu verifikasi', $this->spp()->whereIn('spp.status', ['diajukan', 'diverifikasi_ppk']), 'spp.nilai_spp',
                 'diajukan bendahara, belum disetujui PPK-SKPD', 'info', 'ki-document'),
             $this->satuKartu('spm_menunggu', 'SPM menunggu BUD', $this->spm()->where('spm.status', 'diajukan_ke_bud'), 'spm.nilai_spm',
@@ -43,6 +46,12 @@ class DashboardPenatausahaanService
             $this->satuKartu('spj_belum_gu', 'SPJ belum di-GU-kan', $this->spjBelumGu(), 'spj.total_spj',
                 'SPJ UP/GU disahkan tanpa SPP GU', 'primary', 'ki-notepad'),
         ];
+        if ($this->user->can('tbp.view') || $this->user->can('monitoring-pendapatan.view')) {
+            $kartu[] = $this->satuKartu('pendapatan_diterima', 'Pendapatan diterima BUD', $this->sts()->where('sts.jenis', 'PENDAPATAN')->where('sts.status', 'diterima_bud'),
+                'sts.total', 'realisasi pendapatan (STS diterima) TA '.$this->tahun, 'success', 'ki-entrance-left');
+        }
+
+        return $kartu;
     }
 
     /**
@@ -69,6 +78,15 @@ class DashboardPenatausahaanService
             ['sp2d.cairkan', 'SP2D terbit belum dicairkan', fn () => $this->sp2d()->where('sp2d.status', 'diterbitkan'), 'sp2d.nilai_netto', 'penatausahaan.sp2d.index'],
             ['spj.ajukan', 'SPJ draft / ditolak perlu diajukan', fn () => $this->spj()->whereIn('spj.status', ['draft', 'ditolak']), 'spj.total_spj', 'penatausahaan.spj.index'],
             ['spj.sahkan', 'SPJ menunggu pengesahan', fn () => $this->spj()->where('spj.status', 'diajukan'), 'spj.total_spj', 'penatausahaan.spj.pengesahan.index'],
+            // 12g penerimaan
+            ['tbp.terbitkan', 'TBP draft perlu diterbitkan', fn () => $this->tbp()->where('tbp.status', 'draft'), 'tbp.total', 'penatausahaan.tbp.index'],
+            ['sts.create', 'TBP terbit belum disetor ke RKUD', fn () => $this->tbp()->where('tbp.status', 'diterbitkan')
+                ->whereDoesntHave('stsRincian', fn ($q) => $q->whereHas('sts', fn ($s) => $s->whereIn('status', RealisasiPendapatanService::STS_AKTIF))), 'tbp.total', 'penatausahaan.sts.index'],
+            ['sts.ajukan', 'STS pendapatan draft / ditolak perlu diajukan', fn () => $this->sts()->where('sts.jenis', 'PENDAPATAN')->whereIn('sts.status', ['draft', 'ditolak']),
+                'sts.total', 'penatausahaan.sts.index'],
+            ['sts-pengembalian.ajukan', 'STS pengembalian draft / ditolak perlu diajukan', fn () => $this->sts()->where('sts.jenis', '!=', 'PENDAPATAN')
+                ->whereIn('sts.status', ['draft', 'ditolak']), 'sts.total', 'penatausahaan.sts-pengembalian.index'],
+            ['sts.terima', 'STS menunggu diterima (Penerimaan Kas)', fn () => $this->sts()->where('sts.status', 'diajukan'), 'sts.total', 'penatausahaan.sts.penerimaan.index'],
         ];
 
         $hasil = [];
@@ -124,6 +142,16 @@ class DashboardPenatausahaanService
     private function spj(): Builder
     {
         return Spj::query()->where('spj.tahun_anggaran', $this->tahun)->aksesUnit($this->user);
+    }
+
+    private function tbp(): Builder
+    {
+        return Tbp::query()->where('tbp.tahun_anggaran', $this->tahun)->aksesUnit($this->user);
+    }
+
+    private function sts(): Builder
+    {
+        return Sts::query()->where('sts.tahun_anggaran', $this->tahun)->aksesUnit($this->user);
     }
 
     private function spd(): Builder
