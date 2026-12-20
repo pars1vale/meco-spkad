@@ -76,6 +76,7 @@ Transisi status semua dokumen melewati **satu** service (`DokumenWorkflowService
 3. DPA
    └─ Daftar DPA
 4. SPD
+   ├─ Anggaran Kas Pemda / AKPD (F16b)
    ├─ Kebijakan SPD (F16)
    ├─ Daftar SPD (F18–F19)
    └─ Otorisasi SPD (F20)
@@ -177,6 +178,7 @@ Header global (sudah ada, diperluas): pilih **Tahun Anggaran**, tampilkan unit p
 | Kode | Menu | Tabel | Fitur | Permission |
 |---|---|---|---|---|
 | F16 | **Kebijakan SPD** | `kebijakan_spd`, `periode_spd`, `penerbitan_spd` | Pilih periode (bulan/triwulan/semester) & level penerbitan per tahun; terkunci setelah SPD pertama disahkan | `kebijakan-spd.view` · `.edit` |
+| F16b | **Anggaran Kas Pemerintah Daerah (AKPD)** | `akpd`, `akpd_rincian` | Rencana kas belanja tiap SKPD pada jadwal DPA aktif, mengikuti SIPD-RI. **Hanya Kuasa BUD / BUD (dan super-admin)** yang membuka, mengubah dan mengunci; SKPD tidak mengisi. Dibuka **per SKPD**: nilai RAK hasil penetapan disalin ke AKPD per rincian DPA belanja per bulan (RAK penetapan tetap utuh sebagai arsip); RAK yang lebih/kurang diperbaiki di AKPD (Σ per rincian = anggaran DPA, kumulatif tidak boleh di bawah SPD yang sudah terbit); dikunci Kuasa BUD lalu divalidasi BUD. SPD memakai AKPD tervalidasi sebagai batas anggaran kas (SKPD tanpa AKPD tervalidasi tetap memakai RAK). Untuk sekarang belanja; AKPD pendapatan & pembiayaan menyusul | `akpd.view` · `.buka` · `.edit` · `.kunci` · `.validasi` |
 | F18 | **Daftar SPD** | `spd` | Filter bulan/periode/jadwal/status/unit | `spd.view` |
 | F19 | **Form SPD** | `spd`, `spd_rincian` | Pilih unit & periode (sesuai `kebijakan_spd`); rincian sesuai level penerbitan; satu SPD aktif per unit per periode (contoh Yahukimo: bulanan + per-SKPD = 12 SPD/SKPD/tahun, berlanjut di jadwal pergeseran/perubahan); header SPD tidak menunjuk satu DPA, hubungan ke DPA lewat rincian; batas **Σ SPD kumulatif ≤ Σ RAK kumulatif** (dihitung per unit-sub kegiatan-akun lintas versi jadwal); simpan draft; ajukan | `spd.create` · `.edit` · `.ajukan` |
 | F20 | **Otorisasi SPD** | `spd`, `penomoran`, `approval_log` | Setujui (nomor resmi diberikan) / tolak; batalkan | `spd.otorisasi` · `spd.batal` |
@@ -281,6 +283,9 @@ Semua transisi melewati `DokumenWorkflowService` dan dicatat di `approval_log`.
 | | divalidasi → ditetapkan → dikunci | Penetapan | `penetapan.tetapkan` |
 | **dpa** | draft → diajukan → verifikasi_tapd | Ajukan / verifikasi | `dpa.ajukan` / `dpa.verifikasi` |
 | | verifikasi_tapd → disahkan_bud → dikunci | Sahkan / kunci | `dpa.sahkan` / `dpa.kunci` |
+| **akpd** | (belum ada) → dibuka (RAK disalin) | Buka | `akpd.buka` |
+| | dibuka → dikunci; dikunci → dibuka (alasan) | Kunci / buka ulang | `akpd.kunci` / `akpd.buka` |
+| | dikunci → divalidasi; divalidasi → dibuka (alasan) | Validasi / batal validasi | `akpd.validasi` |
 | **spd** | draft → diajukan | Ajukan | `spd.ajukan` |
 | | diajukan → diotorisasi_bud (nomor resmi) → dikunci | Otorisasi | `spd.otorisasi` |
 | | * → dibatalkan | Batal | `spd.batal` |
@@ -343,6 +348,9 @@ Singkatan: **ADM** admin-anggaran · **TAPD** tapd · **BUD** bud · **KB** kuas
 | `dpa.sahkan` · `dpa.kunci` | | | ✓ | | | | | | | | |
 | `dpa.cetak` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | **SPD** | | | | | | | | | | | |
+| `akpd.view` | | | ✓ | ✓ | ✓ | | | | | | ✓ |
+| `akpd.buka` · `.edit` · `.kunci` | | | ✓ | ✓ | | | | | | | |
+| `akpd.validasi` | | | ✓ | | | | | | | | |
 | `kebijakan-spd.view` | | | ✓ | ✓ | ✓ | | | | | | ✓ |
 | `kebijakan-spd.edit` | | | ✓ | | | | | | | | |
 | `spd.view` | | | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | ✓ | ✓ |
@@ -477,6 +485,12 @@ Baris tanpa centang (`pihak-ketiga.delete`, `kontrak.delete`, `pegawai.delete`, 
 | 12g4 ✅ | **STS pengembalian (P04)** (`penatausahaan.sts-pengembalian`, bendahara pengeluaran; permission baru `sts-pengembalian.view`; menu di grup Penatausahaan Pengeluaran). Halaman rincian & aksi bersama STS (12g3), diterima Kuasa BUD di Penerimaan Kas. **Sisa UP/TU**: satu nilai ≤ kas bendahara tersedia; `SpjService::kas()` kini juga mengurangi setoran sisa (STS SISA_UP/SISA_TU bukan dibatalkan) sejak STS dibuat, sehingga uang yang dikembalikan tidak dapat di-SPJ-kan. **Contra pos**: per rincian DPA belanja unit (modal F03 dengan `batas: 'realisasi'`, kolom "Dapat dikembalikan"); Σ contra pos aktif per `id_rincian_akar` ≤ realisasi bruto (LS + SPJ). Setelah **diterima BUD**, `SisaPaguService` mengurangi realisasi (kunci `contra_pos`, posisi per tanggal memakai tanggal terima) → sisa pagu kembali; Monitoring Sisa Pagu menampilkan kolom contra pos. Diuji di `tests/Feature/Penatausahaan/StsPengembalianTest` |
 | 12g5 ✅ | **Monitoring Realisasi Pendapatan (P05)** (route `monitoring.realisasi-pendapatan`, `monitoring-pendapatan.view`; `MonitoringPendapatanService` di atas `RealisasiPendapatanService`): per **rekening pendapatan** satu unit atau **rekap per unit** ber-DPA pendapatan sah (hanya pengguna semua unit, jadi bawaannya; baris rekap menaut ke rincian unit). Kolom: anggaran, TBP diterima, belum disetor, STS dalam proses, realisasi (STS diterima BUD), sisa target (negatif = melampaui), % capaian. Filter unit (dalam cakupan; di luar → 404), **posisi per tanggal**, cari rekening. **Dashboard Penatausahaan**: kartu "Pendapatan diterima BUD" (bagi yang dapat melihat TBP/monitoring pendapatan) + tugas TBP draft, TBP belum disetor, STS pendapatan/pengembalian draft-ditolak, STS menunggu diterima. Diuji di `tests/Feature/Penatausahaan/MonitoringPendapatanTest` |
 | 12h | **Penatausahaan Pembiayaan** (menyusul): penerimaan pembiayaan dicatat BUD; pengeluaran pembiayaan lewat SPP/SPM/SP2D LS PPKD |
+| 12i | **Anggaran Kas Pemerintah Daerah (AKPD)** (F16b, acuan SIPD-RI), disisipkan sebelum laporan karena batas SPD & laporan anggaran kas memakainya. Hanya Kuasa BUD / BUD / super-admin; dibuka per SKPD. Dipecah: |
+| 12i1 ✅ | **Fondasi AKPD belanja** (route `spd.akpd.index`, `AkpdService`; diuji di `tests/Feature/Spd/AkpdTest`): tabel `akpd` (per jadwal DPA aktif × SKPD × jenis, status dibuka/dikunci/divalidasi) & `akpd_rincian` (rincian DPA × bulan), alur `akpd` di workflow, permission `akpd.*`, menu; daftar SKPD ber-DPA belanja sah (anggaran DPA, RAK, AKPD, status) + aksi **Buka** (RAK disalin) |
+| 12i2 | **Perbaikan AKPD belanja**: grid per SKPD (sub kegiatan › rincian × 12 bulan) dengan RAK asal & selisih, bagi rata; Σ per rincian = anggaran DPA, kumulatif ≥ SPD terbit |
+| 12i3 | **Kunci & validasi AKPD belanja**: kunci / buka ulang (Kuasa BUD), validasi / batal validasi (BUD); **SPD membaca AKPD tervalidasi** (bawaan RAK); rekap AKPD seluruh SKPD per bulan |
+| 12i4 | **AKPD pendapatan** (menyusul): rencana penerimaan kas per rekening DPA pendapatan per bulan, alur sama |
+| 12i5 | **AKPD pembiayaan** (menyusul, setelah 12h): rencana kas penerimaan (6.1) & pengeluaran (6.2) pembiayaan per bulan, alur sama |
 | 13 | Dashboard, Monitoring Sisa Pagu (F15), Laporan, dipecah: |
 | 13a ✅ | **Dashboard Penatausahaan (F00)** (`penatausahaan.dashboard`, `penatausahaan.view`; `DashboardPenatausahaanService`): TA aktif, dibatasi cakupan unit. **Kartu**: SPP menunggu verifikasi (diajukan/diverifikasi PPK), SPM menunggu BUD, SP2D terbit bulan ini (terbit/cair, netto), SPJ UP/GU disahkan belum di-GU-kan — jumlah & nilai. **Tugas saya**: antrian per permission yang dimiliki user (SPD draft/menunggu otorisasi, SPP draft/ditolak, SPP menunggu verifikasi, SPJ siap SPP GU, SPP disetujui menunggu SPM, SPM draft menunggu PA/KPA, SPM menunggu diterima BUD, SPM diterima menunggu SP2D, SP2D belum cair, SPJ draft/ditolak, SPJ menunggu pengesahan), hanya yang > 0, tautan ke halaman terkait. **Grafik** ApexCharts: Σ netto SP2D sah per bulan, LS vs UP/GU/TU. Diuji di `tests/Feature/Penatausahaan/DashboardPenatausahaanTest` |
 | 13b ✅ | **Dashboard Anggaran** (route `home`; `DashboardAnggaranService`): angka statis tampilan lama diganti data pada **jadwal acuan** TA aktif (bawaan DPA aktif → jadwal bukan draft terbaru → terbaru; pilih lewat `?jadwal=`), dibatasi cakupan unit. Kartu: jadwal acuan (status, terakhir diubah), anggaran **SPM** & **kemiskinan ekstrem** (Σ pagu sub kegiatan yang dipetakan di `mapping_spm_subkegiatan` / `mapping_kemiskinan_subkegiatan`), pendapatan, belanja (pagu acuan) + surplus/defisit, pembiayaan netto + SiLPA, jumlah SKPD/sub unit, data referensi & jenis rekening, belanja hibah/bansos/bantuan keuangan (Σ rincian aktif). **Progres status** Sub Kegiatan/RKA Pendapatan/RKA Pembiayaan per status + jumlah menunggu verifikasi TAPD. **Pagu indikatif vs rincian per SKPD** (sub unit digabung ke induk): pagu, rincian, sisa, % terinci. Diuji di `tests/Feature/Dashboard/HomeTest` |

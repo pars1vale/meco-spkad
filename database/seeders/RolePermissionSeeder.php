@@ -91,6 +91,12 @@ class RolePermissionSeeder extends Seeder
         'dpa.cetak' => ['admin-anggaran', 'tapd', 'bud', 'kuasa-bud', 'penyusun-spd', 'pa-kpa', 'ppk-skpd', 'operator-skpd', 'bendahara-pengeluaran', 'pptk', 'pimpinan'],
 
         // SPD
+        // AKPD (langkah 12i): hanya Kuasa BUD / BUD
+        'akpd.view' => ['bud', 'kuasa-bud', 'penyusun-spd', 'pimpinan'],
+        'akpd.buka' => ['bud', 'kuasa-bud'],
+        'akpd.edit' => ['bud', 'kuasa-bud'],
+        'akpd.kunci' => ['bud', 'kuasa-bud'],
+        'akpd.validasi' => ['bud'],
         'kebijakan-spd.view' => ['bud', 'kuasa-bud', 'penyusun-spd', 'pimpinan'],
         'kebijakan-spd.edit' => ['bud'],
         'spd.view' => ['bud', 'kuasa-bud', 'penyusun-spd', 'pa-kpa', 'ppk-skpd', 'bendahara-pengeluaran', 'pptk', 'pimpinan'],

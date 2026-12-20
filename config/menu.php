@@ -44,6 +44,7 @@ return [
     ]],
 
     ['judul' => 'SPD', 'ikon' => 'ki-file-sheet', 'anak' => [
+        ['judul' => 'Anggaran Kas Pemda (AKPD)', 'route' => 'spd.akpd.index', 'permission' => 'akpd.view', 'aktif' => ['spd.akpd.index', 'spd.akpd.rincian']],
         ['judul' => 'Kebijakan SPD', 'route' => 'spd.kebijakan.index', 'permission' => 'kebijakan-spd.view'],
         ['judul' => 'Daftar SPD', 'route' => 'spd.index', 'permission' => 'spd.view', 'aktif' => ['spd.index', 'spd.rincian']],
         ['judul' => 'Otorisasi SPD', 'route' => 'spd.otorisasi.index', 'permission' => 'spd.otorisasi'],

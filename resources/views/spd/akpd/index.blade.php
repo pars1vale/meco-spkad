@@ -1,0 +1,140 @@
+{{-- Langkah 12i: Anggaran Kas Pemerintah Daerah (AKPD) belanja. Dirender oleh App\Http\Controllers\Spd\AkpdController@index. --}}
+@extends('layouts.master')
+
+@php
+  use App\Services\Spd\AkpdService;
+  $rp = fn ($v) => $v === null ? '–' : number_format((float) $v, 2, ',', '.');
+  $selisihKelas = fn ($v) => $v === null ? '' : (bccomp((string) $v, '0', 2) === 0 ? 'text-success' : 'text-danger fw-bold');
+@endphp
+
+@section('content')
+  <x-toolbar title="Anggaran Kas Pemerintah Daerah (AKPD)" :breadcrumbs="[['label' => 'Home', 'url' => route('home')], ['label' => 'SPD'], ['label' => 'AKPD']]" />
+
+  <div id="kt_app_content" class="app-content flex-column-fluid">
+    <div id="kt_app_content_container" class="app-container container-fluid">
+
+      @if (! $jadwal)
+        <div class="alert alert-warning" id="akpd_tanpa_jadwal">
+          Belum ada jadwal <b>DPA aktif</b> pada TA {{ session('tahun_anggaran') }}. AKPD disusun dari DPA belanja jadwal DPA aktif;
+          jadikan jadwal DPA aktif di menu Penjadwalan.
+        </div>
+      @else
+        <div class="card mb-6">
+          <div class="card-body py-5">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-4">
+              <div>
+                <div class="text-muted fs-7">Jadwal DPA aktif</div>
+                <div class="fw-bold fs-5">{{ $jadwal->nama_jadwal }}</div>
+                <div class="text-muted fs-7 mt-1">AKPD belanja per SKPD. Saat dibuka, RAK penetapan disalin; perbaikan dilakukan di AKPD, RAK penetapan tetap utuh.</div>
+              </div>
+              <div class="d-flex flex-wrap gap-2" id="akpd_ringkas">
+                @foreach (AkpdService::STATUS as $k => $l)
+                  <a href="{{ route('spd.akpd.index', array_filter(['status' => $k, 'q' => $f['q'] ?? null])) }}"
+                     class="badge badge-light-{{ AkpdService::WARNA[$k] }} fs-7 py-3 px-4 {{ ($f['status'] ?? '') === $k ? 'border border-dashed border-'.AkpdService::WARNA[$k] : '' }}"
+                     data-status="{{ $k }}">{{ $l }}: {{ $ringkas[$k] }}</a>
+                @endforeach
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header border-0 pt-6">
+            <form method="get" action="{{ route('spd.akpd.index') }}" class="d-flex flex-wrap gap-3 align-items-center" id="akpd_filter">
+              <select name="status" class="form-select form-select-sm w-175px">
+                <option value="">Semua status</option>
+                @foreach (AkpdService::STATUS as $k => $l)<option value="{{ $k }}" @selected(($f['status'] ?? '') === $k)>{{ $l }}</option>@endforeach
+              </select>
+              <input type="text" name="q" class="form-control form-control-sm w-250px" value="{{ $f['q'] ?? '' }}" placeholder="Cari kode / nama SKPD">
+              <button class="btn btn-sm btn-light-primary">Terapkan</button>
+              @if (! empty($f['status']) || ! empty($f['q']))<a href="{{ route('spd.akpd.index') }}" class="btn btn-sm btn-light">Reset</a>@endif
+            </form>
+          </div>
+          <div class="card-body pt-0">
+            <div class="table-responsive">
+              <table class="table table-row-bordered align-middle fs-7 gy-3" id="akpd_tabel">
+                <thead>
+                  <tr class="fw-bold text-muted text-uppercase fs-8">
+                    <th class="w-40px">No</th>
+                    <th class="min-w-250px">SKPD</th>
+                    <th class="text-end">Anggaran DPA</th>
+                    <th class="text-end">RAK Penetapan</th>
+                    <th class="text-end">Selisih RAK</th>
+                    <th class="text-end">AKPD</th>
+                    <th class="text-end">Selisih AKPD</th>
+                    <th>Status</th>
+                    <th class="text-end w-125px">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @forelse ($baris as $i => $b)
+                    <tr data-unit="{{ $b['id_unit'] }}">
+                      <td>{{ $i + 1 }}</td>
+                      <td><span class="text-muted">{{ $b['kode_unit'] }}</span><br>{{ $b['nama_unit'] }}
+                        <div class="text-muted fs-8">{{ $b['jumlah_rincian'] }} rincian DPA</div></td>
+                      <td class="text-end">{{ $rp($b['anggaran']) }}</td>
+                      <td class="text-end">{{ $rp($b['rak']) }}</td>
+                      <td class="text-end {{ $selisihKelas($b['selisih_rak']) }}">{{ $rp($b['selisih_rak']) }}</td>
+                      <td class="text-end">{{ $rp($b['akpd']) }}</td>
+                      <td class="text-end {{ $selisihKelas($b['selisih_akpd']) }}">{{ $rp($b['selisih_akpd']) }}</td>
+                      <td><span class="badge badge-light-{{ AkpdService::WARNA[$b['status']] }}">{{ AkpdService::STATUS[$b['status']] }}</span></td>
+                      <td class="text-end">
+                        @if ($b['status'] === 'belum' && $bolehBuka)
+                          <button type="button" class="btn btn-sm btn-light-primary akpd-buka" data-url="{{ route('spd.akpd.buka', $b['id_unit']) }}"
+                                  data-nama="{{ $b['nama_unit'] }}">Buka</button>
+                        @endif
+                      </td>
+                    </tr>
+                  @empty
+                    <tr><td colspan="9" class="text-center text-muted py-10" id="akpd_kosong">Tidak ada SKPD dengan DPA belanja sah pada jadwal DPA aktif{{ ! empty($f['status']) || ! empty($f['q']) ? ' yang cocok dengan filter' : '' }}.</td></tr>
+                  @endforelse
+                </tbody>
+                @if ($baris->isNotEmpty())
+                  <tfoot>
+                    <tr class="fw-bold border-top border-gray-300">
+                      <td colspan="2">Jumlah ({{ $baris->count() }} SKPD)</td>
+                      <td class="text-end">{{ $rp($total['anggaran']) }}</td>
+                      <td class="text-end">{{ $rp($total['rak']) }}</td>
+                      <td class="text-end">{{ $rp(bcsub($total['anggaran'], $total['rak'], 2)) }}</td>
+                      <td class="text-end">{{ $rp($total['akpd']) }}</td>
+                      <td colspan="3"></td>
+                    </tr>
+                  </tfoot>
+                @endif
+              </table>
+            </div>
+          </div>
+        </div>
+      @endif
+
+    </div>
+  </div>
+@endsection
+
+@push('scripts')
+  <script>
+    (function () {
+      const csrf = {{ Js::from(csrf_token()) }};
+      toastr.options = { closeButton: true, progressBar: true, positionClass: 'toastr-top-right', timeOut: 8000 };
+
+      $('.akpd-buka').on('click', async function () {
+        const d = this.dataset;
+        const r = await Swal.fire({
+          title: 'Buka AKPD?', icon: 'question',
+          text: `AKPD ${d.nama} akan dibuka dan RAK penetapan disalin sebagai nilai awal.`,
+          showCancelButton: true, confirmButtonText: 'Ya, buka', cancelButtonText: 'Batal', buttonsStyling: false,
+          customClass: { confirmButton: 'btn btn-primary', cancelButton: 'btn btn-active-light' },
+        });
+        if (!r.isConfirmed) return;
+        $('.akpd-buka').prop('disabled', true);
+        try {
+          const res = await fetch(d.url, { method: 'POST', headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf } });
+          const json = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(json.message || `Terjadi kesalahan (${res.status}).`);
+          toastr.success(json.message, 'BERHASIL');
+          setTimeout(() => window.location.reload(), 1200);
+        } catch (e) { toastr.error(e.message, 'GAGAL'); $('.akpd-buka').prop('disabled', false); }
+      });
+    })();
+  </script>
+@endpush

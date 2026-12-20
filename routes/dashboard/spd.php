@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Spd\AkpdController;
 use App\Http\Controllers\Spd\KebijakanSpdController;
 use App\Http\Controllers\Spd\OtorisasiSpdController;
 use App\Http\Controllers\Spd\SpdController;
@@ -11,6 +12,12 @@ Route::prefix('spd')->name('spd.')->group(function () {
     Route::prefix('kebijakan')->name('kebijakan.')->controller(KebijakanSpdController::class)->group(function () {
         Route::get('/', 'index')->middleware('permission:kebijakan-spd.view')->name('index');
         Route::put('/', 'simpan')->middleware('permission:kebijakan-spd.edit')->name('simpan');
+    });
+
+    // 12i AKPD belanja: Kuasa BUD / BUD (akpd.*); aturan alur dicek lagi DokumenWorkflowService
+    Route::prefix('akpd')->name('akpd.')->controller(AkpdController::class)->group(function () {
+        Route::get('/', 'index')->middleware('permission:akpd.view')->name('index');
+        Route::post('buka/{unit}', 'buka')->whereNumber('unit')->middleware('permission:akpd.buka')->name('buka');
     });
 
     Route::prefix('otorisasi')->name('otorisasi.')->controller(OtorisasiSpdController::class)->middleware('permission:spd.otorisasi')->group(function () {

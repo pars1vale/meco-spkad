@@ -138,4 +138,18 @@ return [
         ],
     ],
 
+    // AKPD (langkah 12i): seluruhnya di tangan Kuasa BUD / BUD; tanpa pemisahan tugas karena di banyak daerah
+    // satu pejabat yang membuka, mengunci dan memvalidasi. Nilai hanya diubah saat dibuka.
+    'akpd' => [
+        'status_edit' => ['dibuka'],
+        'kolom_alasan' => 'alasan',
+        'aksi' => [
+            'buka' => ['dari' => [null], 'ke' => 'dibuka', 'permission' => 'akpd.buka'],
+            'kunci' => ['dari' => ['dibuka'], 'ke' => 'dikunci', 'permission' => 'akpd.kunci'],
+            'buka-ulang' => ['dari' => ['dikunci'], 'ke' => 'dibuka', 'permission' => 'akpd.buka', 'alasan' => true],
+            'validasi' => ['dari' => ['dikunci'], 'ke' => 'divalidasi', 'permission' => 'akpd.validasi'],
+            'batal-validasi' => ['dari' => ['divalidasi'], 'ke' => 'dibuka', 'permission' => 'akpd.validasi', 'alasan' => true],
+        ],
+    ],
+
 ];

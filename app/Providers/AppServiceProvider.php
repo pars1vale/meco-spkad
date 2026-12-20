@@ -50,6 +50,7 @@ class AppServiceProvider extends ServiceProvider
             'spj' => \App\Models\Penatausahaan\Spj::class,
             'tbp' => \App\Models\Penatausahaan\Tbp::class,
             'sts' => \App\Models\Penatausahaan\Sts::class,
+            'akpd' => \App\Models\Spd\Akpd::class,
         ]);
     }
 
