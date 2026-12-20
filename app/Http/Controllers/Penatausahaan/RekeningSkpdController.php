@@ -41,6 +41,7 @@ class RekeningSkpdController extends MasterDataController
             ]] : [],
             'kolom' => [
                 ['data' => 'unit_teks', 'judul' => 'Unit', 'urut' => 'unit.kode_unit', 'lebar' => '280px'],
+                ['data' => 'jenis_teks', 'judul' => 'Jenis', 'urut' => 'rekening_skpd.jenis'],
                 ['data' => 'bank.nama_bank', 'judul' => 'Bank'],
                 ['data' => 'no_rekening', 'judul' => 'Nomor Rekening', 'urut' => 'rekening_skpd.no_rekening', 'format' => 'kode'],
                 ['data' => 'nama_rekening', 'judul' => 'Atas Nama', 'urut' => 'rekening_skpd.nama_rekening'],
@@ -48,13 +49,15 @@ class RekeningSkpdController extends MasterDataController
             ],
             'form' => [
                 ['nama' => 'id_unit', 'label' => 'Unit', 'tipe' => 'select-ajax', 'sumber' => 'pengaturan.perangkat-daerah.pilihan', 'wajib' => true, 'kunci_saat_ubah' => true],
+                ['nama' => 'jenis', 'label' => 'Jenis rekening', 'tipe' => 'select', 'opsi' => RekeningSkpdService::JENIS, 'wajib' => true, 'bawaan' => 'pengeluaran', 'kunci_saat_ubah' => true],
                 ['nama' => 'id_bank', 'label' => 'Bank', 'tipe' => 'select-ajax', 'sumber' => 'penatausahaan.kas-daerah.bank.pilihan', 'wajib' => true, 'lebar' => 6],
                 ['nama' => 'no_rekening', 'label' => 'Nomor rekening', 'tipe' => 'text', 'wajib' => true, 'maks' => 50, 'lebar' => 6],
                 ['nama' => 'nama_rekening', 'label' => 'Atas nama', 'tipe' => 'text', 'wajib' => true, 'bantuan' => 'Mis. Bendahara Pengeluaran Dinas …'],
-                ['nama' => 'is_active', 'label' => 'Aktif (satu rekening aktif per unit; dipakai SPP UP/GU/TU)', 'tipe' => 'switch', 'bawaan' => true],
+                ['nama' => 'is_active', 'label' => 'Aktif (satu rekening aktif per unit per jenis; pengeluaran dipakai SPP UP/GU/TU)', 'tipe' => 'switch', 'bawaan' => true],
             ],
             'filter' => [
                 ['nama' => 'unit', 'label' => 'Semua unit', 'tipe' => 'select-ajax', 'sumber' => 'pengaturan.perangkat-daerah.pilihan'],
+                ['nama' => 'jenis', 'label' => 'Semua jenis', 'tipe' => 'select', 'opsi' => RekeningSkpdService::JENIS],
                 ['nama' => 'status', 'label' => 'Semua status', 'tipe' => 'select', 'opsi' => RekeningSkpdService::STATUS],
             ],
         ];
@@ -62,7 +65,8 @@ class RekeningSkpdController extends MasterDataController
 
     protected function baris(Model $model): array
     {
-        return array_merge(parent::baris($model), ['unit_teks' => $model->unit->kode_unit.' '.$model->unit->nama_unit]);
+        return array_merge(parent::baris($model), ['unit_teks' => $model->unit->kode_unit.' '.$model->unit->nama_unit,
+            'jenis_teks' => RekeningSkpdService::JENIS[$model->jenis] ?? $model->jenis]);
     }
 
     protected function teksPilihan(Model $model): array

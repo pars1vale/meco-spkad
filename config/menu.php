@@ -58,6 +58,12 @@ return [
         ['judul' => 'Pengesahan SPJ', 'route' => 'penatausahaan.spj.pengesahan.index', 'permission' => 'spj.sahkan'],
     ]],
 
+    ['judul' => 'Penatausahaan Penerimaan', 'ikon' => 'ki-entrance-left', 'anak' => [
+        ['judul' => 'TBP', 'route' => 'penatausahaan.tbp.index', 'permission' => 'tbp.view', 'aktif' => ['penatausahaan.tbp.index', 'penatausahaan.tbp.rincian']],
+        ['judul' => 'STS', 'route' => 'penatausahaan.sts.index', 'permission' => 'sts.view', 'aktif' => ['penatausahaan.sts.index', 'penatausahaan.sts.rincian']],
+        ['judul' => 'Penerimaan Kas (BUD)', 'route' => 'penatausahaan.sts.penerimaan.index', 'permission' => 'sts.terima'],
+    ]],
+
     ['judul' => 'Data Penatausahaan', 'ikon' => 'ki-bank', 'anak' => [
         ['judul' => 'Pihak Ketiga', 'route' => 'penatausahaan.pihak-ketiga.index', 'permission' => 'pihak-ketiga.view'],
         ['judul' => 'Kontrak', 'route' => 'penatausahaan.kontrak.index', 'permission' => 'kontrak.view'],
@@ -70,6 +76,7 @@ return [
 
     ['judul' => 'Monitoring & Laporan', 'ikon' => 'ki-chart-line-up', 'anak' => [
         ['judul' => 'Monitoring Sisa Pagu', 'route' => 'monitoring.sisa-pagu', 'permission' => 'monitoring-pagu.view'],
+        ['judul' => 'Realisasi Pendapatan', 'route' => 'monitoring.realisasi-pendapatan', 'permission' => 'monitoring-pendapatan.view'],
         ['judul' => 'Laporan Anggaran', 'route' => 'laporan.anggaran.index', 'permission' => 'laporan-anggaran.view'],
         ['judul' => 'Laporan Penatausahaan', 'route' => 'laporan.penatausahaan.index', 'permission' => 'laporan-penatausahaan.view'],
     ]],

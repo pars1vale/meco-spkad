@@ -39,6 +39,7 @@ class DemoUserSeeder extends Seeder
         'operator-skpd' => ['skpd', 'Demo Operator SKPD', []],
         'bendahara-pengeluaran' => ['skpd', 'Demo Bendahara Pengeluaran', ['BP_PENGELUARAN']],
         'pptk' => ['skpd', 'Demo PPTK', ['PPTK']],
+        'bendahara-penerimaan' => ['skpd', 'Demo Bendahara Penerimaan', ['BP_PENERIMAAN']],
     ];
 
     public function run(): void

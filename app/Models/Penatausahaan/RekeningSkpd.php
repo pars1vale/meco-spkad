@@ -21,6 +21,7 @@ class RekeningSkpd extends Model
     protected $fillable = [
         'tahun_anggaran',
         'id_unit',
+        'jenis',
         'id_bank',
         'no_rekening',
         'nama_rekening',

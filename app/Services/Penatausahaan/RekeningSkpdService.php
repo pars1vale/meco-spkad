@@ -11,12 +11,14 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Langkah 11b: rekening bendahara pengeluaran per unit per TA (tujuan SP2D UP/GU/TU, dipilih di SPP langkah 12b).
+ * Langkah 11b: rekening bendahara per unit per TA. Jenis **pengeluaran** = tujuan SP2D UP/GU/TU (dipilih di SPP
+ * langkah 12b) dan asal STS pengembalian; jenis **penerimaan** (langkah 12g) = rekening bendahara penerimaan.
  *
  * Aturan:
  *  - unit pada TA aktif dalam cakupan akses user; unit terkunci setelah dibuat;
  *  - nomor rekening unik per TA (spasi dibuang);
- *  - satu rekening AKTIF per unit per TA (rekening lama dinonaktifkan dulu sebelum yang baru diaktifkan);
+ *  - satu rekening AKTIF per unit per jenis per TA (rekening lama dinonaktifkan dulu sebelum yang baru diaktifkan);
+ *  - unit & jenis terkunci setelah dibuat;
  *  - rekening yang sudah dipakai SPP: bank, nomor & nama rekening tidak dapat diubah (riwayat SPP tetap benar),
  *    hanya status aktif; penghapusan ditolak foreign key;
  *  - salin dari TA sebelumnya: rekening aktif TA lalu disalin ke unit berkode sama pada TA aktif yang belum
@@ -25,6 +27,8 @@ use Illuminate\Support\Facades\DB;
 class RekeningSkpdService extends MasterDataService
 {
     public const STATUS = ['1' => 'Aktif', '0' => 'Nonaktif'];
+
+    public const JENIS = ['pengeluaran' => 'Bendahara Pengeluaran', 'penerimaan' => 'Bendahara Penerimaan'];
 
     protected function model(): string
     {
@@ -49,6 +53,7 @@ class RekeningSkpdService extends MasterDataService
             ->aksesUnit()
             ->with(['unit', 'bank'])
             ->when($filter['unit'] ?? null, fn ($q, $v) => $q->where('rekening_skpd.id_unit', $v))
+            ->when(isset(self::JENIS[$filter['jenis'] ?? '']), fn ($q) => $q->where('rekening_skpd.jenis', $filter['jenis']))
             ->when(isset($filter['status']), fn ($q) => $q->where('rekening_skpd.is_active', (bool) $filter['status']));
     }
 
@@ -75,7 +80,8 @@ class RekeningSkpdService extends MasterDataService
         $data['is_active'] = (bool) ($data['is_active'] ?? false);
 
         if ($model->exists) {
-            $data['id_unit'] = $model->id_unit; // unit terkunci setelah dibuat
+            $data['id_unit'] = $model->id_unit; // unit & jenis terkunci setelah dibuat
+            $data['jenis'] = $model->jenis;
             $data['tahun_anggaran'] = $model->tahun_anggaran;
             $berubah = (int) $data['id_bank'] !== (int) $model->id_bank || $data['no_rekening'] !== $model->no_rekening || $data['nama_rekening'] !== $model->nama_rekening;
             if ($berubah && $this->dipakaiSpp($model)) {
@@ -85,6 +91,7 @@ class RekeningSkpdService extends MasterDataService
             Unit::query()->where('tahun_anggaran', $this->tahun())->aksesUnit()->find($data['id_unit'] ?? 0)
                 ?? throw new AturanBisnisException('Unit tidak ditemukan pada TA aktif atau di luar cakupan akses Anda.');
             $data['tahun_anggaran'] = $this->tahun();
+            $data['jenis'] = isset(self::JENIS[$data['jenis'] ?? '']) ? $data['jenis'] : 'pengeluaran';
         }
 
         $kembar = RekeningSkpd::query()->where('tahun_anggaran', $data['tahun_anggaran'])->where('no_rekening', $data['no_rekening'])
@@ -94,20 +101,20 @@ class RekeningSkpdService extends MasterDataService
         }
 
         if ($data['is_active']) {
-            $aktif = RekeningSkpd::query()->where('tahun_anggaran', $data['tahun_anggaran'])->where('id_unit', $data['id_unit'])->where('is_active', true)
-                ->when($model->exists, fn ($q) => $q->whereKeyNot($model->id))->first();
+            $aktif = RekeningSkpd::query()->where('tahun_anggaran', $data['tahun_anggaran'])->where('id_unit', $data['id_unit'])->where('jenis', $data['jenis'])
+                ->where('is_active', true)->when($model->exists, fn ($q) => $q->whereKeyNot($model->id))->first();
             if ($aktif) {
-                throw new AturanBisnisException("Unit ini sudah memiliki rekening aktif ({$aktif->no_rekening}). Nonaktifkan rekening tersebut terlebih dahulu.");
+                throw new AturanBisnisException('Unit ini sudah memiliki rekening '.mb_strtolower(self::JENIS[$data['jenis']])." aktif ({$aktif->no_rekening}). Nonaktifkan rekening tersebut terlebih dahulu.");
             }
         }
 
         return $data;
     }
 
-    /** Rekening aktif unit pada TA (dipakai SPP UP/GU/TU). */
-    public function aktif(int $idUnit, int $tahun): ?RekeningSkpd
+    /** Rekening aktif unit pada TA per jenis (pengeluaran: SPP UP/GU/TU & STS pengembalian; penerimaan: STS pendapatan). */
+    public function aktif(int $idUnit, int $tahun, string $jenis = 'pengeluaran'): ?RekeningSkpd
     {
-        return RekeningSkpd::query()->where('tahun_anggaran', $tahun)->where('id_unit', $idUnit)->where('is_active', true)->first();
+        return RekeningSkpd::query()->where('tahun_anggaran', $tahun)->where('id_unit', $idUnit)->where('jenis', $jenis)->where('is_active', true)->first();
     }
 
     /**
@@ -121,7 +128,7 @@ class RekeningSkpdService extends MasterDataService
 
         return DB::transaction(function () use ($tahun) {
             $unitBaru = Unit::query()->where('tahun_anggaran', $tahun)->aksesUnit()->pluck('id', 'kode_unit');
-            $sudah = RekeningSkpd::query()->where('tahun_anggaran', $tahun)->pluck('id_unit')->flip();
+            $sudah = RekeningSkpd::query()->where('tahun_anggaran', $tahun)->get(['id_unit', 'jenis'])->mapWithKeys(fn ($r) => [$r->id_unit.'|'.$r->jenis => true]);
             $nomorSudah = RekeningSkpd::query()->where('tahun_anggaran', $tahun)->pluck('no_rekening')->flip();
             $lama = RekeningSkpd::query()->join('unit', 'unit.id', '=', 'rekening_skpd.id_unit')
                 ->where('rekening_skpd.tahun_anggaran', $tahun - 1)->where('rekening_skpd.is_active', true)
@@ -134,14 +141,14 @@ class RekeningSkpdService extends MasterDataService
             $disalin = 0;
             foreach ($lama as $r) {
                 $idUnit = $unitBaru[$r->kode_unit] ?? null;
-                if ($idUnit === null || isset($sudah[$idUnit]) || isset($nomorSudah[$r->no_rekening])) {
+                if ($idUnit === null || isset($sudah[$idUnit.'|'.$r->jenis]) || isset($nomorSudah[$r->no_rekening])) {
                     continue;
                 }
                 RekeningSkpd::query()->create([
-                    'tahun_anggaran' => $tahun, 'id_unit' => $idUnit, 'id_bank' => $r->id_bank,
+                    'tahun_anggaran' => $tahun, 'id_unit' => $idUnit, 'jenis' => $r->jenis, 'id_bank' => $r->id_bank,
                     'no_rekening' => $r->no_rekening, 'nama_rekening' => $r->nama_rekening, 'is_active' => true,
                 ]);
-                $sudah[$idUnit] = true;
+                $sudah[$idUnit.'|'.$r->jenis] = true;
                 $disalin++;
             }
 
@@ -152,6 +159,7 @@ class RekeningSkpdService extends MasterDataService
     private function dipakaiSpp(RekeningSkpd $model): bool
     {
         return DB::table('spp')->where('id_rekening_skpd', $model->id)->whereNull('deleted_at')->exists()
-            || DB::table('sp2d')->where('id_rekening_skpd', $model->id)->exists();
+            || DB::table('sp2d')->where('id_rekening_skpd', $model->id)->exists()
+            || DB::table('sts')->where('id_rekening_skpd', $model->id)->whereNull('deleted_at')->exists();
     }
 }

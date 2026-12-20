@@ -117,4 +117,25 @@ return [
         ],
     ],
 
+    // Langkah 12g: penatausahaan penerimaan
+    'tbp' => [
+        'status_edit' => ['draft'],
+        'kolom_alasan' => 'alasan_batal',
+        'aksi' => [
+            'terbitkan' => ['dari' => ['draft'], 'ke' => 'diterbitkan', 'permission' => 'tbp.terbitkan', 'nomor' => ['simpan', 'ajukan', 'otorisasi', 'terbit']],
+            'batal' => ['dari' => ['diterbitkan'], 'ke' => 'dibatalkan', 'permission' => 'tbp.batal', 'alasan' => true],
+        ],
+    ],
+
+    'sts' => [
+        'status_edit' => ['draft', 'ditolak'],
+        'kolom_alasan' => 'alasan_tolak',
+        'aksi' => [
+            'ajukan' => ['dari' => ['draft', 'ditolak'], 'ke' => 'diajukan', 'permission' => ['sts.ajukan', 'sts-pengembalian.ajukan'], 'nomor' => ['simpan', 'ajukan']],
+            'terima' => ['dari' => ['diajukan'], 'ke' => 'diterima_bud', 'permission' => 'sts.terima', 'pisah_tugas' => true, 'nomor' => ['simpan', 'ajukan', 'otorisasi', 'terbit']],
+            'tolak' => ['dari' => ['diajukan'], 'ke' => 'ditolak', 'permission' => 'sts.terima', 'alasan' => true, 'pisah_tugas' => true],
+            'batal' => ['dari' => ['ditolak'], 'ke' => 'dibatalkan', 'permission' => ['sts.ajukan', 'sts-pengembalian.ajukan'], 'alasan' => true],
+        ],
+    ],
+
 ];

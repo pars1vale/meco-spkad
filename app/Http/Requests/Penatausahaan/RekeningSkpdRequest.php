@@ -23,6 +23,7 @@ class RekeningSkpdRequest extends FormRequest
     {
         return [
             'id_unit' => [$this->route('id') ? 'nullable' : 'required', 'integer'],
+            'jenis' => ['nullable', 'in:pengeluaran,penerimaan'],
             'id_bank' => ['required', 'integer', 'exists:bank,id'],
             'no_rekening' => ['required', 'string', 'max:50', 'regex:/^[0-9.\-]+$/'],
             'nama_rekening' => ['required', 'string', 'max:255'],

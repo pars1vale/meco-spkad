@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Model;
  */
 class PenomoranTemplateService extends MasterDataService
 {
-    public const JENIS = ['spd' => 'SPD', 'spp' => 'SPP', 'spm' => 'SPM', 'sp2d' => 'SP2D', 'spj' => 'SPJ'];
+    public const JENIS = ['spd' => 'SPD', 'spp' => 'SPP', 'spm' => 'SPM', 'sp2d' => 'SP2D', 'spj' => 'SPJ', 'tbp' => 'TBP', 'sts' => 'STS'];
 
     public const CAKUPAN = ['global' => 'Global (satu urutan se-pemda)', 'unit' => 'Per unit (urutan masing-masing SKPD)'];
 

@@ -30,6 +30,7 @@ class RolePermissionSeeder extends Seeder
         'ppk-skpd' => 'PPK-SKPD',
         'operator-skpd' => 'Operator SKPD',
         'bendahara-pengeluaran' => 'Bendahara Pengeluaran',
+        'bendahara-penerimaan' => 'Bendahara Penerimaan',
         'pptk' => 'PPTK',
         'pimpinan' => 'Pimpinan / Pemantau',
     ];
@@ -46,8 +47,8 @@ class RolePermissionSeeder extends Seeder
         'data.semua-unit' => ['admin-anggaran', 'tapd', 'bud', 'kuasa-bud', 'penyusun-spd', 'pimpinan'],
 
         // Dashboard
-        'dashboard.view' => ['admin-anggaran', 'tapd', 'bud', 'kuasa-bud', 'penyusun-spd', 'pa-kpa', 'ppk-skpd', 'operator-skpd', 'bendahara-pengeluaran', 'pptk', 'pimpinan'],
-        'penatausahaan.view' => ['bud', 'kuasa-bud', 'penyusun-spd', 'pa-kpa', 'ppk-skpd', 'bendahara-pengeluaran', 'pptk', 'pimpinan'],
+        'dashboard.view' => ['admin-anggaran', 'tapd', 'bud', 'kuasa-bud', 'penyusun-spd', 'pa-kpa', 'ppk-skpd', 'operator-skpd', 'bendahara-pengeluaran', 'pptk', 'pimpinan', 'bendahara-penerimaan'],
+        'penatausahaan.view' => ['bud', 'kuasa-bud', 'penyusun-spd', 'pa-kpa', 'ppk-skpd', 'bendahara-pengeluaran', 'pptk', 'pimpinan', 'bendahara-penerimaan'],
 
         // Penganggaran
         'renja.view' => ['admin-anggaran', 'tapd', 'bud', 'pa-kpa', 'ppk-skpd', 'operator-skpd', 'pptk', 'pimpinan'],
@@ -81,7 +82,7 @@ class RolePermissionSeeder extends Seeder
         'rka.cetak' => ['admin-anggaran', 'tapd', 'bud', 'pa-kpa', 'ppk-skpd', 'operator-skpd', 'pptk', 'pimpinan'],
 
         // DPA
-        'dpa.view' => ['admin-anggaran', 'tapd', 'bud', 'kuasa-bud', 'penyusun-spd', 'pa-kpa', 'ppk-skpd', 'operator-skpd', 'bendahara-pengeluaran', 'pptk', 'pimpinan'],
+        'dpa.view' => ['admin-anggaran', 'tapd', 'bud', 'kuasa-bud', 'penyusun-spd', 'pa-kpa', 'ppk-skpd', 'operator-skpd', 'bendahara-pengeluaran', 'pptk', 'pimpinan', 'bendahara-penerimaan'],
         'dpa.generate' => ['admin-anggaran'],
         'dpa.ajukan' => ['pa-kpa'],
         'dpa.verifikasi' => ['tapd'],
@@ -135,6 +136,22 @@ class RolePermissionSeeder extends Seeder
         'spj.sahkan' => ['ppk-skpd'],
         'spj.cetak' => ['pa-kpa', 'ppk-skpd', 'bendahara-pengeluaran'],
 
+        // Penatausahaan Penerimaan (langkah 12g)
+        'tbp.view' => ['bud', 'kuasa-bud', 'pa-kpa', 'ppk-skpd', 'bendahara-penerimaan', 'pimpinan'],
+        'tbp.create' => ['bendahara-penerimaan'],
+        'tbp.edit' => ['bendahara-penerimaan'],
+        'tbp.terbitkan' => ['bendahara-penerimaan'],
+        'tbp.batal' => ['pa-kpa', 'bendahara-penerimaan'],
+        'sts.view' => ['bud', 'kuasa-bud', 'pa-kpa', 'ppk-skpd', 'bendahara-pengeluaran', 'bendahara-penerimaan', 'pimpinan'],
+        'sts.create' => ['bendahara-penerimaan'],
+        'sts.edit' => ['bendahara-penerimaan'],
+        'sts.ajukan' => ['bendahara-penerimaan'],
+        'sts-pengembalian.create' => ['bendahara-pengeluaran'],
+        'sts-pengembalian.edit' => ['bendahara-pengeluaran'],
+        'sts-pengembalian.ajukan' => ['bendahara-pengeluaran'],
+        'sts.terima' => ['kuasa-bud'],
+        'monitoring-pendapatan.view' => ['admin-anggaran', 'tapd', 'bud', 'kuasa-bud', 'penyusun-spd', 'pa-kpa', 'ppk-skpd', 'bendahara-penerimaan', 'pimpinan'],
+
         // Data Penatausahaan
         'pihak-ketiga.view' => ['kuasa-bud', 'pa-kpa', 'ppk-skpd', 'bendahara-pengeluaran', 'pptk'],
         'pihak-ketiga.create' => ['bendahara-pengeluaran', 'pptk'],
@@ -144,7 +161,7 @@ class RolePermissionSeeder extends Seeder
         'kontrak.create' => ['ppk-skpd'],
         'kontrak.edit' => ['ppk-skpd'],
         'kontrak.delete' => [],
-        'rekening-skpd.view' => ['bud', 'kuasa-bud', 'pa-kpa', 'ppk-skpd', 'bendahara-pengeluaran'],
+        'rekening-skpd.view' => ['bud', 'kuasa-bud', 'pa-kpa', 'ppk-skpd', 'bendahara-pengeluaran', 'bendahara-penerimaan'],
         'rekening-skpd.edit' => ['bud'],
         'besaran-up.view' => ['bud', 'kuasa-bud', 'pa-kpa', 'ppk-skpd', 'bendahara-pengeluaran'],
         'besaran-up.edit' => ['bud'],
@@ -154,10 +171,10 @@ class RolePermissionSeeder extends Seeder
         // Monitoring & Laporan
         'monitoring-pagu.view' => ['admin-anggaran', 'tapd', 'bud', 'kuasa-bud', 'penyusun-spd', 'pa-kpa', 'ppk-skpd', 'operator-skpd', 'bendahara-pengeluaran', 'pptk', 'pimpinan'],
         'laporan-anggaran.view' => ['admin-anggaran', 'tapd', 'bud', 'pa-kpa', 'operator-skpd', 'pimpinan'],
-        'laporan-penatausahaan.view' => ['bud', 'kuasa-bud', 'penyusun-spd', 'pa-kpa', 'ppk-skpd', 'bendahara-pengeluaran', 'pimpinan'],
+        'laporan-penatausahaan.view' => ['bud', 'kuasa-bud', 'penyusun-spd', 'pa-kpa', 'ppk-skpd', 'bendahara-pengeluaran', 'pimpinan', 'bendahara-penerimaan'],
 
         // Penjadwalan
-        'jadwal.view' => ['admin-anggaran', 'tapd', 'bud', 'kuasa-bud', 'penyusun-spd', 'pa-kpa', 'ppk-skpd', 'operator-skpd', 'bendahara-pengeluaran', 'pptk', 'pimpinan'],
+        'jadwal.view' => ['admin-anggaran', 'tapd', 'bud', 'kuasa-bud', 'penyusun-spd', 'pa-kpa', 'ppk-skpd', 'operator-skpd', 'bendahara-pengeluaran', 'pptk', 'pimpinan', 'bendahara-penerimaan'],
         'jadwal.create' => ['admin-anggaran'],
         'jadwal.edit' => ['admin-anggaran'],
         'jadwal.delete' => ['admin-anggaran'],
@@ -168,7 +185,7 @@ class RolePermissionSeeder extends Seeder
         'dokumen-penetapan.edit' => ['admin-anggaran'],
 
         // Referensi & Standar Harga
-        'referensi.view' => ['admin-anggaran', 'tapd', 'bud', 'kuasa-bud', 'penyusun-spd', 'pa-kpa', 'ppk-skpd', 'operator-skpd', 'bendahara-pengeluaran', 'pptk', 'pimpinan'],
+        'referensi.view' => ['admin-anggaran', 'tapd', 'bud', 'kuasa-bud', 'penyusun-spd', 'pa-kpa', 'ppk-skpd', 'operator-skpd', 'bendahara-pengeluaran', 'pptk', 'pimpinan', 'bendahara-penerimaan'],
         'standar-harga.view' => ['admin-anggaran', 'tapd', 'bud', 'kuasa-bud', 'penyusun-spd', 'pa-kpa', 'ppk-skpd', 'operator-skpd', 'bendahara-pengeluaran', 'pptk', 'pimpinan'],
         'referensi.create' => ['admin-anggaran'],
         'referensi.edit' => ['admin-anggaran'],

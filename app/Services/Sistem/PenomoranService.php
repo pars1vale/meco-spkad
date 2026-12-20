@@ -36,6 +36,8 @@ class PenomoranService
         'spm' => ['nomor_spm', 'tanggal_spm', 'id_unit'],
         'sp2d' => ['nomor_sp2d', 'tanggal_sp2d', 'id_unit_bud'],
         'spj' => ['nomor_spj', null, 'id_unit'],
+        'tbp' => ['nomor_tbp', 'tanggal_tbp', 'id_unit'],
+        'sts' => ['nomor_sts', 'tanggal_sts', 'id_unit'],
     ];
 
     private const ROMAWI = [1 => 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];

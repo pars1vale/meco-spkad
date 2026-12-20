@@ -57,7 +57,17 @@ class DataPenatausahaanTest extends DpaTestCase
         $rek = fn (array $ubah = []) => $ubah + ['id_unit' => $this->unitA, 'id_bank' => $this->bank, 'no_rekening' => '111 222', 'nama_rekening' => 'Bendahara Disdik', 'is_active' => 1];
         $a = $this->kirim('POST', '/penatausahaan/rekening-skpd', $rek(), $this->bud)->assertCreated()->json('id');
         $this->kirim('POST', '/penatausahaan/rekening-skpd', $rek(['no_rekening' => '333']), $this->bud)->assertUnprocessable()
-            ->assertJsonPath('message', 'Unit ini sudah memiliki rekening aktif (111222). Nonaktifkan rekening tersebut terlebih dahulu.');
+            ->assertJsonPath('message', 'Unit ini sudah memiliki rekening bendahara pengeluaran aktif (111222). Nonaktifkan rekening tersebut terlebih dahulu.');
+        // rekening bendahara penerimaan: aktif berdampingan dengan rekening pengeluaran (12g1), jenis terkunci
+        $terima = $this->kirim('POST', '/penatausahaan/rekening-skpd', $rek(['no_rekening' => '777', 'jenis' => 'penerimaan']), $this->bud)->assertCreated()->json('id');
+        $this->kirim('POST', '/penatausahaan/rekening-skpd', $rek(['no_rekening' => '778', 'jenis' => 'penerimaan']), $this->bud)->assertUnprocessable()
+            ->assertJsonPath('message', 'Unit ini sudah memiliki rekening bendahara penerimaan aktif (777). Nonaktifkan rekening tersebut terlebih dahulu.');
+        $this->kirim('PUT', "/penatausahaan/rekening-skpd/$terima", $rek(['no_rekening' => '777', 'jenis' => 'pengeluaran']), $this->bud)->assertOk();
+        $this->assertSame('penerimaan', DB::table('rekening_skpd')->where('id', $terima)->value('jenis'));
+        $layanan = app(\App\Services\Penatausahaan\RekeningSkpdService::class);
+        $this->assertSame($a, $layanan->aktif($this->unitA, self::TAHUN)->id);
+        $this->assertSame($terima, $layanan->aktif($this->unitA, self::TAHUN, 'penerimaan')->id);
+        DB::table('rekening_skpd')->where('id', $terima)->delete();
         $this->kirim('POST', '/penatausahaan/rekening-skpd', $rek(['id_unit' => $this->unitB]), $this->bud)->assertUnprocessable()
             ->assertJsonPath('message', 'Nomor rekening 111222 sudah terdaftar untuk Dinas Pendidikan pada TA 2026.');
         $this->kirim('POST', '/penatausahaan/rekening-skpd', $rek(['no_rekening' => '333', 'is_active' => 0]), $this->bud)->assertCreated();
