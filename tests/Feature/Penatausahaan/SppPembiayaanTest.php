@@ -116,6 +116,20 @@ class SppPembiayaanTest extends PenatausahaanTestCase
 
         $this->assertSame(['15000000.00', '0.00', '5000000.00'], [$this->posisi()['realisasi'], $this->posisi()['proses'], $this->posisi()['sisa']]);
         $this->assertSame('0.00', app(RealisasiPembiayaanService::class)->rekening(['tahun' => self::TAHUN, 'per' => '2026-02-04'])[$this->unitB.'-'.$this->posisi()['id_akun']]['realisasi']);
+
+        // 12h5 monitoring realisasi pembiayaan & dashboard: penerimaan SiLPA disahkan Rp 48,5 jt, pengeluaran Rp 15 jt → netto Rp 33,5 jt
+        DB::table('penerimaan_pembiayaan')->insert(['tahun_anggaran' => self::TAHUN, 'id_unit' => $this->unitB, 'id_dpa_rincian' => $this->rek['silpa'],
+            'id_akun' => DB::table('dpa_rincian')->where('id', $this->rek['silpa'])->value('id_akun'), 'nomor' => '001/PEMB/2026', 'tanggal' => '2026-03-10',
+            'id_rkud' => $this->rkud, 'uraian' => 'SiLPA', 'nilai' => 48500000, 'status' => 'disahkan', 'dasar_jenis' => 'LHP BPK', 'dasar_nomor' => '1', 'dasar_tanggal' => '2026-03-01']);
+        $this->halaman('/monitoring/realisasi-pembiayaan', $this->bud)->assertOk()
+            ->assertSeeInOrder(['6.1 Penerimaan Pembiayaan', '6.1.01.01.01.0001', 'SiLPA Tahun Sebelumnya', '48.500.000,00', '97,00%',
+                '6.2 Pengeluaran Pembiayaan', '6.2.02.01.01.0001', 'Penyertaan Modal BUMD', '18.000.000,00', '15.000.000,00', '75,00%'])
+            ->assertSee('id="mpb_netto">33.500.000,00', false)->assertSee('Realisasi Pembiayaan');
+        $this->halaman('/monitoring/realisasi-pembiayaan?per=2026-02-04', $this->bud)->assertOk()->assertSee('id="mpb_netto">0,00', false);
+        $this->halaman('/monitoring/realisasi-pembiayaan', $this->pa)->assertForbidden();
+        $this->halaman('/penatausahaan/dashboard', $this->bud)->assertOk()->assertSee('data-kartu="pembiayaan_netto"', false)
+            ->assertSee('Rp 33.500.000,00')->assertSee('penerimaan Rp 48.500.000 − pengeluaran Rp 15.000.000');
+        $this->halaman('/penatausahaan/dashboard', $this->bendaharaB)->assertOk()->assertDontSee('data-kartu="pembiayaan_netto"', false);
     }
 
     public function test_spd_skpkd_memuat_pengeluaran_pembiayaan(): void

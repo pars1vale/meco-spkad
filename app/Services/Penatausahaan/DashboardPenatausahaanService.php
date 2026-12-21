@@ -2,6 +2,7 @@
 
 namespace App\Services\Penatausahaan;
 
+use App\Models\Penatausahaan\PenerimaanPembiayaan;
 use App\Models\Penatausahaan\Sp2d;
 use App\Models\Penatausahaan\Spj;
 use App\Models\Penatausahaan\Spm;
@@ -50,6 +51,9 @@ class DashboardPenatausahaanService
             $kartu[] = $this->satuKartu('pendapatan_diterima', 'Pendapatan diterima BUD', $this->sts()->where('sts.jenis', 'PENDAPATAN')->where('sts.status', 'diterima_bud'),
                 'sts.total', 'realisasi pendapatan (STS diterima) TA '.$this->tahun, 'success', 'ki-entrance-left');
         }
+        if ($this->user->can('monitoring-pembiayaan.view')) {
+            $kartu[] = $this->kartuPembiayaan();
+        }
 
         return $kartu;
     }
@@ -86,6 +90,11 @@ class DashboardPenatausahaanService
                 'sts.total', 'penatausahaan.sts.index'],
             ['sts-pengembalian.ajukan', 'STS pengembalian draft / ditolak perlu diajukan', fn () => $this->sts()->where('sts.jenis', '!=', 'PENDAPATAN')
                 ->whereIn('sts.status', ['draft', 'ditolak']), 'sts.total', 'penatausahaan.sts-pengembalian.index'],
+            // 12h pembiayaan
+            ['penerimaan-pembiayaan.ajukan', 'Penerimaan pembiayaan draft / ditolak perlu diajukan', fn () => $this->penerimaanPembiayaan()
+                ->whereIn('penerimaan_pembiayaan.status', ['draft', 'ditolak']), 'penerimaan_pembiayaan.nilai', 'penatausahaan.penerimaan-pembiayaan.index'],
+            ['penerimaan-pembiayaan.sahkan', 'Penerimaan pembiayaan menunggu pengesahan', fn () => $this->penerimaanPembiayaan()
+                ->where('penerimaan_pembiayaan.status', 'diajukan'), 'penerimaan_pembiayaan.nilai', 'penatausahaan.penerimaan-pembiayaan.index'],
             ['sts.terima', 'STS menunggu diterima (Penerimaan Kas)', fn () => $this->sts()->where('sts.status', 'diajukan'), 'sts.total', 'penatausahaan.sts.penerimaan.index'],
         ];
 
@@ -152,6 +161,24 @@ class DashboardPenatausahaanService
     private function sts(): Builder
     {
         return Sts::query()->where('sts.tahun_anggaran', $this->tahun)->aksesUnit($this->user);
+    }
+
+    private function penerimaanPembiayaan(): Builder
+    {
+        return PenerimaanPembiayaan::query()->where('penerimaan_pembiayaan.tahun_anggaran', $this->tahun)->aksesUnit($this->user);
+    }
+
+    /** Kartu pembiayaan netto: realisasi penerimaan (disahkan) − pengeluaran (SP2D LS Pembiayaan sah); jumlah = transaksi terealisasi. */
+    private function kartuPembiayaan(): array
+    {
+        $terima = $this->penerimaanPembiayaan()->where('penerimaan_pembiayaan.status', 'disahkan');
+        $keluar = $this->sp2d()->whereIn('sp2d.status', SisaPaguService::SP2D_SAH)->where('spm.jenis', SppService::PEMBIAYAAN);
+        $nTerima = $this->jumlah($terima, 'penerimaan_pembiayaan.nilai');
+        $nKeluar = $this->jumlah($keluar, 'sp2d.nilai_brutto');
+        $rp = fn ($v) => number_format((float) $v, 0, ',', '.');
+
+        return ['kunci' => 'pembiayaan_netto', 'judul' => 'Pembiayaan netto', 'jumlah' => (clone $terima)->count() + (clone $keluar)->count(),
+            'nilai' => bcsub($nTerima, $nKeluar, 2), 'ket' => 'penerimaan Rp '.$rp($nTerima).' − pengeluaran Rp '.$rp($nKeluar), 'warna' => 'dark', 'ikon' => 'ki-bank'];
     }
 
     private function spd(): Builder

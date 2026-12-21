@@ -84,6 +84,7 @@ return [
     ['judul' => 'Monitoring & Laporan', 'ikon' => 'ki-chart-line-up', 'anak' => [
         ['judul' => 'Monitoring Sisa Pagu', 'route' => 'monitoring.sisa-pagu', 'permission' => 'monitoring-pagu.view'],
         ['judul' => 'Realisasi Pendapatan', 'route' => 'monitoring.realisasi-pendapatan', 'permission' => 'monitoring-pendapatan.view'],
+        ['judul' => 'Realisasi Pembiayaan', 'route' => 'monitoring.realisasi-pembiayaan', 'permission' => 'monitoring-pembiayaan.view'],
         ['judul' => 'Laporan Anggaran', 'route' => 'laporan.anggaran.index', 'permission' => 'laporan-anggaran.view'],
         ['judul' => 'Laporan Penatausahaan', 'route' => 'laporan.penatausahaan.index', 'permission' => 'laporan-penatausahaan.view'],
     ]],
