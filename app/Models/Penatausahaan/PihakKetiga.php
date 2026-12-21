@@ -7,7 +7,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Rekanan/pegawai/bendahara penerima pembayaran (NPWP terenkripsi).
+ * Rekanan/pegawai/bendahara penerima pembayaran (NPWP & NIK terenkripsi).
+ * Bentuk perorangan / badan usaha; untuk badan usaha kolom nama = nama_badan (nama tampilan dokumen) dan
+ * nama_pic = penanggung jawab. Kategori PNS / non-PNS (badan usaha selalu non-PNS).
  *
  * Dihasilkan dari skema migrasi 2026_12_14; relasi hasMany ditulis manual.
  */
@@ -19,7 +21,13 @@ class PihakKetiga extends Model
 
     protected $fillable = [
         'jenis',
+        'bentuk',
+        'kategori',
         'nama',
+        'nama_badan',
+        'nama_pic',
+        'telepon',
+        'nik',
         'npwp',
         'alamat',
         'id_bank',
@@ -32,6 +40,7 @@ class PihakKetiga extends Model
     {
         return [
             'npwp' => 'encrypted',
+            'nik' => 'encrypted',
             'active' => 'boolean',
         ];
     }

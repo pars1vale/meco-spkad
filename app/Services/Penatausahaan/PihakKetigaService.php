@@ -14,6 +14,10 @@ use Illuminate\Support\Facades\DB;
  * Langkah 11c (F12): pihak ketiga penerima pembayaran LS (rekanan, pegawai, bendahara, lainnya). Lintas tahun & unit.
  *
  * Aturan:
+ *  - bentuk perorangan: nama orang + kategori PNS / non-PNS; nama badan & PIC dikosongkan;
+ *  - bentuk badan usaha: nama badan (perusahaan/jasa/usaha/lainnya), nama PIC & telepon wajib; kategori selalu
+ *    non-PNS (PNS hanya perorangan); kolom nama diisi nama badan (nama tampilan di kontrak/SPP/SP2D);
+ *  - telepon & NIK (perorangan / PIC) opsional; NIK 16 digit, terenkripsi & tersamar seperti NPWP;
  *  - NPWP 15/16 digit, disimpan terenkripsi (cast model); ditampilkan tersamar bagi yang tidak berhak ubah;
  *  - rekening bank diisi lengkap (bank + nomor + nama) atau dikosongkan semua; pasangan bank-nomor rekening
  *    unik di antara pihak ketiga yang belum dihapus (mencegah data ganda);
@@ -24,6 +28,10 @@ class PihakKetigaService extends MasterDataService
 {
     public const JENIS = ['rekanan' => 'Rekanan', 'pegawai' => 'Pegawai', 'bendahara' => 'Bendahara', 'lainnya' => 'Lainnya'];
 
+    public const BENTUK = ['perorangan' => 'Perorangan', 'badan_usaha' => 'Badan Usaha'];
+
+    public const KATEGORI = ['pns' => 'PNS', 'non_pns' => 'Non-PNS'];
+
     public const STATUS = ['1' => 'Aktif', '0' => 'Nonaktif'];
 
     protected function model(): string
@@ -33,7 +41,7 @@ class PihakKetigaService extends MasterDataService
 
     public function kolomCari(): array
     {
-        return ['pihak_ketiga.nama', 'pihak_ketiga.no_rekening', 'pihak_ketiga.nama_rekening'];
+        return ['pihak_ketiga.nama', 'pihak_ketiga.nama_pic', 'pihak_ketiga.no_rekening', 'pihak_ketiga.nama_rekening'];
     }
 
     public function urutDefault(): ?string
@@ -46,6 +54,8 @@ class PihakKetigaService extends MasterDataService
         return PihakKetiga::query()->select('pihak_ketiga.*')
             ->with('bank')
             ->when($filter['jenis'] ?? null, fn ($q, $v) => $q->where('pihak_ketiga.jenis', $v))
+            ->when($filter['bentuk'] ?? null, fn ($q, $v) => $q->where('pihak_ketiga.bentuk', $v))
+            ->when($filter['kategori'] ?? null, fn ($q, $v) => $q->where('pihak_ketiga.kategori', $v))
             ->when(isset($filter['status']), fn ($q) => $q->where('pihak_ketiga.active', (bool) $filter['status']));
     }
 
@@ -57,7 +67,18 @@ class PihakKetigaService extends MasterDataService
     protected function siapkan(array $data, Model $model): array
     {
         /** @var PihakKetiga $model */
-        $data['nama'] = trim($data['nama']);
+        $teks = fn (?string $v) => $v !== null ? (trim($v) ?: null) : null;
+        $data['telepon'] = $teks($data['telepon'] ?? null);
+        $data['nik'] = $data['nik'] ?? null;
+        if ($data['bentuk'] === 'badan_usaha') {
+            $data['nama_badan'] = $teks($data['nama_badan'] ?? null);
+            $data['nama_pic'] = $teks($data['nama_pic'] ?? null);
+            $data['nama'] = $data['nama_badan'];
+            $data['kategori'] = 'non_pns';
+        } else {
+            $data['nama'] = trim($data['nama']);
+            $data['nama_badan'] = $data['nama_pic'] = null;
+        }
         $data['active'] = (bool) ($data['active'] ?? false);
         $data['no_rekening'] = isset($data['no_rekening']) ? (preg_replace('/\s+/', '', $data['no_rekening']) ?: null) : null;
         $data['nama_rekening'] = isset($data['nama_rekening']) ? (trim($data['nama_rekening']) ?: null) : null;

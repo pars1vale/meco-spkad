@@ -108,7 +108,7 @@ class DataPenatausahaanTest extends DpaTestCase
 
     public function test_pihak_ketiga_npwp_terenkripsi_dan_rekening(): void
     {
-        $data = fn (array $ubah = []) => $ubah + ['jenis' => 'rekanan', 'nama' => 'CV Maju Jaya', 'npwp' => '01.234.567.8-901.000', 'alamat' => 'Wamena',
+        $data = fn (array $ubah = []) => $ubah + ['jenis' => 'rekanan', 'bentuk' => 'perorangan', 'kategori' => 'non_pns', 'nama' => 'CV Maju Jaya', 'npwp' => '01.234.567.8-901.000', 'alamat' => 'Wamena',
             'id_bank' => $this->bank, 'no_rekening' => '7788', 'nama_rekening' => 'CV Maju Jaya', 'active' => 1];
         $id = $this->kirim('POST', '/penatausahaan/pihak-ketiga', $data(), $this->bendaharaA)->assertCreated()->json('id');
 
@@ -142,6 +142,47 @@ class DataPenatausahaanTest extends DpaTestCase
             ->assertJsonPath('message', '"CV Maju Jaya" sudah dipakai kontrak/SPP/SP2D dan tidak dapat dihapus. Nonaktifkan saja.');
         $this->kirim('DELETE', "/penatausahaan/pihak-ketiga/$nonaktif", user: $admin)->assertOk();
         $this->assertSoftDeleted('pihak_ketiga', ['id' => $nonaktif]);
+    }
+
+    public function test_pihak_ketiga_bentuk_dan_kategori(): void
+    {
+        $badan = ['jenis' => 'rekanan', 'bentuk' => 'badan_usaha', 'kategori' => 'pns', 'nama' => 'Diabaikan', 'nama_badan' => ' CV Sinar Baliem ',
+            'nama_pic' => 'Yohanis Wenda', 'telepon' => '0812-4000-1234', 'nik' => '9102 0101 0101 0001', 'active' => 1];
+
+        // badan usaha: nama PIC & telepon wajib
+        $this->kirim('POST', '/penatausahaan/pihak-ketiga', ['nama_pic' => null, 'telepon' => null] + $badan, $this->bendaharaA)->assertUnprocessable()
+            ->assertJsonValidationErrors(['nama_pic' => 'Nama PIC wajib diisi untuk badan usaha.', 'telepon' => 'Nomor telepon wajib diisi untuk badan usaha.']);
+        $this->kirim('POST', '/penatausahaan/pihak-ketiga', ['nik' => '123'] + $badan, $this->bendaharaA)->assertUnprocessable()
+            ->assertJsonValidationErrors(['nik' => 'NIK harus 16 digit angka.']);
+
+        // nama tampilan = nama badan; kategori dipaksa non-PNS; NIK terenkripsi
+        $id = $this->kirim('POST', '/penatausahaan/pihak-ketiga', $badan, $this->bendaharaA)->assertCreated()->json('id');
+        $row = DB::table('pihak_ketiga')->find($id);
+        $this->assertSame(['CV Sinar Baliem', 'CV Sinar Baliem', 'Yohanis Wenda', 'non_pns', '0812-4000-1234'],
+            [$row->nama, $row->nama_badan, $row->nama_pic, $row->kategori, $row->telepon]);
+        $this->assertSame('9102010101010001', decrypt($row->nik, false));
+        $this->kirim('GET', "/penatausahaan/pihak-ketiga/$id", user: $this->ppkA)->assertJsonPath('data.nik', '9102••••••••0001');
+        $this->kirim('GET', '/penatausahaan/pihak-ketiga/data?draw=1&start=0&length=10&filter[bentuk]=badan_usaha', user: $this->ppkA)
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.nama_teks', 'CV Sinar Baliem · PIC: Yohanis Wenda')
+            ->assertJsonPath('data.0.bentuk_teks', 'Badan Usaha · Non-PNS');
+
+        // perorangan: kategori & nama wajib; nama badan / PIC dikosongkan; telepon & NIK opsional
+        $orang = ['jenis' => 'pegawai', 'bentuk' => 'perorangan', 'nama_badan' => 'Sisa Isian', 'nama_pic' => 'Sisa', 'active' => 1];
+        $this->kirim('POST', '/penatausahaan/pihak-ketiga', $orang, $this->bendaharaA)->assertUnprocessable()
+            ->assertJsonValidationErrors(['kategori' => 'Kategori wajib dipilih untuk pihak ketiga perorangan.', 'nama' => 'Nama wajib diisi untuk pihak ketiga perorangan.']);
+        $idOrang = $this->kirim('POST', '/penatausahaan/pihak-ketiga', ['kategori' => 'pns', 'nama' => 'Maria Kogoya'] + $orang, $this->bendaharaA)->assertCreated()->json('id');
+        $this->assertSame(['Maria Kogoya', null, null, 'pns', null], array_values((array) DB::table('pihak_ketiga')->where('id', $idOrang)
+            ->first(['nama', 'nama_badan', 'nama_pic', 'kategori', 'telepon'])));
+        $this->kirim('GET', '/penatausahaan/pihak-ketiga/data?draw=1&start=0&length=10&filter[kategori]=pns', user: $this->ppkA)
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.bentuk_teks', 'Perorangan · PNS');
+
+        // ubah badan usaha → perorangan: kolom badan dikosongkan
+        $this->kirim('PUT', "/penatausahaan/pihak-ketiga/$id", ['bentuk' => 'perorangan', 'kategori' => 'non_pns', 'nama' => 'Yohanis Wenda'] + $badan, $this->bendaharaA)->assertOk();
+        $this->assertSame([null, null], array_values((array) DB::table('pihak_ketiga')->where('id', $id)->first(['nama_badan', 'nama_pic'])));
+
+        // basis data menolak badan usaha tanpa PIC / ber-kategori PNS
+        $this->expectException(\Illuminate\Database\QueryException::class);
+        DB::table('pihak_ketiga')->insert(['jenis' => 'rekanan', 'bentuk' => 'badan_usaha', 'kategori' => 'pns', 'nama' => 'X', 'nama_badan' => 'X', 'nama_pic' => 'Y', 'telepon' => '1']);
     }
 
     public function test_kontrak_mengikuti_dpa_aktif(): void
