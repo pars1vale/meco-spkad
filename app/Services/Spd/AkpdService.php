@@ -37,7 +37,8 @@ use Illuminate\Support\Facades\DB;
  * posisi per bulan membandingkan AKPD dengan realisasi (STS pendapatan diterima BUD menurut tanggal terima).
  *
  * Pembiayaan (12i5): seperti pendapatan (rincian DPA pembiayaan sah 6.1 & 6.2, nilai awal dibagi rata Januari–Desember).
- * Realisasi per bulan = penerimaan pembiayaan disahkan (tanggal terima) + SP2D LS Pembiayaan terbit/cair (tanggal SP2D).
+ * Posisi per bulan dipisah penerimaan, pengeluaran & netto: AKPD, realisasi (penerimaan disahkan menurut tanggal terima;
+ * SP2D LS Pembiayaan terbit/cair menurut tanggal SP2D) dan SPD pembiayaan terbit kumulatif.
  * Rekening pengeluaran (6.2) dijaga terhadap SPD pembiayaan terbit (level 'pembiayaan', per akun); AKPD pembiayaan
  * divalidasi menjadi batas anggaran kas baris pembiayaan SPD SKPD itu.
  */
@@ -230,6 +231,9 @@ class AkpdService
      */
     public function bulanan(Akpd $akpd): array
     {
+        if ($akpd->jenis === self::PEMBIAYAAN) {
+            return $this->bulananPembiayaan($akpd);
+        }
         $rak = $this->rincianSkpd($akpd)->join('rak_rincian as k', 'k.id_rincian', '=', 'r.id_rincian_asal')
             ->groupBy('k.bulan')->selectRaw('k.bulan, SUM(k.nilai) AS nilai')->pluck('nilai', 'bulan');
         $isi = DB::table('akpd_rincian')->where('id_akpd', $akpd->id)->groupBy('bulan')->selectRaw('bulan, SUM(nilai) AS nilai')->pluck('nilai', 'bulan');
@@ -245,9 +249,6 @@ class AkpdService
             ->where('t.tahun_anggaran', $akpd->tahun_anggaran)->where('t.jenis', 'PENDAPATAN')->where('t.status', 'diterima_bud')->whereNull('t.deleted_at')
             ->where(fn ($q) => $q->where('u.id', $akpd->id_unit)->orWhere('u.id_induk', $akpd->id_unit))
             ->groupBy(DB::raw('MONTH(t.tanggal_terima)'))->selectRaw('MONTH(t.tanggal_terima) AS bulan, SUM(r.nilai) AS nilai')->pluck('nilai', 'bulan') : collect();
-        if ($akpd->jenis === self::PEMBIAYAAN) {
-            $realisasi = $this->realisasiPembiayaan($akpd);
-        }
 
         $hasil = [];
         $kum = '0.00';
@@ -481,8 +482,58 @@ class AkpdService
         return $masalah;
     }
 
-    /** Realisasi pembiayaan SKPD per bulan: penerimaan disahkan + SP2D LS Pembiayaan sah. @return Collection<int, string> */
-    private function realisasiPembiayaan(Akpd $akpd): Collection
+    /**
+     * Posisi per bulan AKPD pembiayaan, dipisah penerimaan (6.1), pengeluaran (6.2) dan netto (penerimaan − pengeluaran),
+     * untuk AKPD maupun realisasi; plus SPD pembiayaan terbit kumulatif (pengeluaran) pada bulan akhir periodenya.
+     * Kunci akpd/kumulatif/realisasi/realisasi_kumulatif berisi angka netto.
+     *
+     * @return array<int, array<string, string|null>>
+     */
+    private function bulananPembiayaan(Akpd $akpd): array
+    {
+        $perKelompok = $this->rincianSkpd($akpd)->join('akun as a', 'a.id', '=', 'r.id_akun')
+            ->join('akpd_rincian as k', fn ($j) => $j->on('k.id_dpa_rincian', '=', 'r.id')->where('k.id_akpd', '=', $akpd->id))
+            ->groupBy('k.bulan', DB::raw("a.kode_akun LIKE '6.1%'"))
+            ->selectRaw("k.bulan, a.kode_akun LIKE '6.1%' AS terima, SUM(k.nilai) AS nilai")->get();
+        $akpdTerima = $perKelompok->where('terima', 1)->pluck('nilai', 'bulan');
+        $akpdKeluar = $perKelompok->where('terima', 0)->pluck('nilai', 'bulan');
+        $real = $this->realisasiPembiayaan($akpd);
+        $spd = DB::table('spd_rincian as r')->join('spd as p', 'p.id', '=', 'r.id_spd')
+            ->where('p.id_unit', $akpd->id_unit)->where('p.tahun_anggaran', $akpd->tahun_anggaran)->whereIn('p.status', self::SPD_TERBIT)->whereNull('p.deleted_at')
+            ->where('r.level', 'pembiayaan')
+            ->groupBy('p.periode_bulan_akhir')->selectRaw('p.periode_bulan_akhir AS bulan, SUM(r.nilai) AS nilai')->pluck('nilai', 'bulan');
+
+        $hasil = [];
+        $kum = ['akpd_terima' => '0.00', 'akpd_keluar' => '0.00', 'realisasi_terima' => '0.00', 'realisasi_keluar' => '0.00', 'spd' => '0.00'];
+        foreach (array_keys(self::BULAN) as $b) {
+            $x = [
+                'akpd_terima' => self::uang($akpdTerima[$b] ?? 0), 'akpd_keluar' => self::uang($akpdKeluar[$b] ?? 0),
+                'realisasi_terima' => $real['terima'][$b], 'realisasi_keluar' => $real['keluar'][$b],
+            ];
+            foreach (['akpd_terima', 'akpd_keluar', 'realisasi_terima', 'realisasi_keluar'] as $k) {
+                $kum[$k] = bcadd($kum[$k], $x[$k], 2);
+                $x[$k.'_kumulatif'] = $kum[$k];
+            }
+            $adaSpd = isset($spd[$b]);
+            $kum['spd'] = bcadd($kum['spd'], self::uang($spd[$b] ?? 0), 2);
+            $x['spd'] = $adaSpd ? $kum['spd'] : null;
+            $x['akpd'] = bcsub($x['akpd_terima'], $x['akpd_keluar'], 2);
+            $x['kumulatif'] = bcsub($x['akpd_terima_kumulatif'], $x['akpd_keluar_kumulatif'], 2);
+            $x['realisasi'] = bcsub($x['realisasi_terima'], $x['realisasi_keluar'], 2);
+            $x['realisasi_kumulatif'] = bcsub($x['realisasi_terima_kumulatif'], $x['realisasi_keluar_kumulatif'], 2);
+            $x['rak'] = '0.00';
+            $hasil[$b] = $x;
+        }
+
+        return $hasil;
+    }
+
+    /**
+     * Realisasi pembiayaan SKPD per bulan: penerimaan disahkan (tanggal terima) dan SP2D LS Pembiayaan sah (tanggal SP2D).
+     *
+     * @return array{terima: array<int, string>, keluar: array<int, string>}
+     */
+    private function realisasiPembiayaan(Akpd $akpd): array
     {
         $skpd = fn ($q) => $q->where('u.id', $akpd->id_unit)->orWhere('u.id_induk', $akpd->id_unit);
         $terima = DB::table('penerimaan_pembiayaan as t')->join('unit as u', 'u.id', '=', 't.id_unit')
@@ -493,7 +544,13 @@ class AkpdService
             ->whereNull('sp2d.deleted_at')->where($skpd)
             ->groupBy(DB::raw('MONTH(sp2d.tanggal_sp2d)'))->selectRaw('MONTH(sp2d.tanggal_sp2d) AS bulan, SUM(sp2d.nilai_brutto) AS nilai')->pluck('nilai', 'bulan');
 
-        return collect(array_keys(self::BULAN))->mapWithKeys(fn ($b) => [$b => bcadd(self::uang($terima[$b] ?? 0), self::uang($keluar[$b] ?? 0), 2)]);
+        $hasil = ['terima' => [], 'keluar' => []];
+        foreach (array_keys(self::BULAN) as $b) {
+            $hasil['terima'][$b] = self::uang($terima[$b] ?? 0);
+            $hasil['keluar'][$b] = self::uang($keluar[$b] ?? 0);
+        }
+
+        return $hasil;
     }
 
     /** @return array<int, string> aksi alur yang tersedia bagi user (status & permission). */

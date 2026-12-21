@@ -97,6 +97,26 @@
                 </tr>
               </thead>
               <tbody>
+                @if ($pembiayaan)
+                  @php
+                    $baris = fn (string $label, string $k, string $kelas = '') => '<tr class="'.$kelas.'" data-baris="'.$k.'"><td>'.e($label).'</td>'
+                      .collect($bulanan)->map(fn ($x) => '<td class="text-end">'.e($rp($x[$k])).'</td>')->implode('').'</tr>';
+                    $judul = fn (string $t) => '<tr class="bg-light"><td colspan="13" class="fw-bold">'.e($t).'</td></tr>';
+                  @endphp
+                  {!! $judul('Anggaran kas (AKPD)') !!}
+                  {!! $baris('Penerimaan (6.1)', 'akpd_terima') !!}
+                  {!! $baris('Pengeluaran (6.2)', 'akpd_keluar') !!}
+                  {!! $baris('Netto', 'akpd', 'fw-semibold') !!}
+                  {!! $baris('Netto kumulatif', 'kumulatif') !!}
+                  {!! $baris('Pengeluaran kumulatif', 'akpd_keluar_kumulatif') !!}
+                  <tr data-baris="spd"><td>SPD pembiayaan terbit kumulatif</td>@foreach ($bulanan as $x)
+                    <td class="text-end {{ $x['spd'] !== null && bccomp($x['spd'], $x['akpd_keluar_kumulatif'], 2) > 0 ? 'text-danger fw-bold' : '' }}">{{ $x['spd'] === null ? '' : $rp($x['spd']) }}</td>@endforeach</tr>
+                  {!! $judul('Realisasi') !!}
+                  {!! $baris('Penerimaan (disahkan BUD)', 'realisasi_terima') !!}
+                  {!! $baris('Pengeluaran (SP2D)', 'realisasi_keluar') !!}
+                  {!! $baris('Netto', 'realisasi', 'fw-semibold') !!}
+                  {!! $baris('Netto kumulatif', 'realisasi_kumulatif') !!}
+                @else
                 @if ($belanja)<tr><td>RAK penetapan</td>@foreach ($bulanan as $x)<td class="text-end">{{ $rp($x['rak']) }}</td>@endforeach</tr>@endif
                 <tr class="fw-semibold"><td>AKPD</td>@foreach ($bulanan as $x)<td class="text-end">{{ $rp($x['akpd']) }}</td>@endforeach</tr>
                 <tr><td>AKPD kumulatif</td>@foreach ($bulanan as $x)<td class="text-end">{{ $rp($x['kumulatif']) }}</td>@endforeach</tr>
@@ -104,13 +124,14 @@
                   <tr><td>SPD terbit kumulatif</td>@foreach ($bulanan as $x)
                     <td class="text-end {{ $x['spd'] !== null && bccomp($x['spd'], $x['kumulatif'], 2) > 0 ? 'text-danger fw-bold' : '' }}">{{ $x['spd'] === null ? '' : $rp($x['spd']) }}</td>@endforeach</tr>
                 @else
-                  <tr><td>{{ $pembiayaan ? 'Realisasi (penerimaan disahkan + SP2D)' : 'Realisasi (STS diterima)' }}</td>@foreach ($bulanan as $x)<td class="text-end">{{ $rp($x['realisasi']) }}</td>@endforeach</tr>
+                  <tr><td>Realisasi (STS diterima)</td>@foreach ($bulanan as $x)<td class="text-end">{{ $rp($x['realisasi']) }}</td>@endforeach</tr>
                   <tr><td>Realisasi kumulatif</td>@foreach ($bulanan as $x)<td class="text-end">{{ $rp($x['realisasi_kumulatif']) }}</td>@endforeach</tr>
+                @endif
                 @endif
               </tbody>
             </table>
           </div>
-          <div class="text-muted fs-8 mt-2">@if ($belanja)SPD terbit = diajukan, diotorisasi atau dikunci; ditampilkan pada bulan akhir periodenya.@elseif ($pembiayaan)Realisasi = penerimaan pembiayaan disahkan BUD (tanggal terima) + SP2D LS Pembiayaan terbit/cair (tanggal SP2D).@else Realisasi = STS pendapatan yang diterima BUD, menurut bulan tanggal terima.@endif</div>
+          <div class="text-muted fs-8 mt-2">@if ($belanja)SPD terbit = diajukan, diotorisasi atau dikunci; ditampilkan pada bulan akhir periodenya.@elseif ($pembiayaan)Netto = penerimaan − pengeluaran. Realisasi penerimaan = penerimaan pembiayaan disahkan BUD (tanggal terima); realisasi pengeluaran = SP2D LS Pembiayaan terbit/cair (tanggal SP2D). SPD terbit ditampilkan pada bulan akhir periodenya; merah bila melebihi AKPD pengeluaran kumulatif.@else Realisasi = STS pendapatan yang diterima BUD, menurut bulan tanggal terima.@endif</div>
         </div>
       </div>
 

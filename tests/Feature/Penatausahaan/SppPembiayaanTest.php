@@ -179,20 +179,25 @@ class SppPembiayaanTest extends PenatausahaanTestCase
 
         // SPD pembiayaan terbit (Rp 18 jt s.d. Maret) > AKPD kumulatif Maret (± Rp 5 jt) → tidak bisa dikunci / disimpan lebih kecil
         $url = "/spd/akpd/$akpd/rincian";
-        $this->halaman($url, $this->kuasaBud)->assertOk()->assertSee('Rekening pembiayaan')->assertSee('Realisasi (penerimaan disahkan + SP2D)')
+        $this->halaman($url, $this->kuasaBud)->assertOk()->assertSee('Rekening pembiayaan')->assertSee('data-baris="akpd_terima"', false)
+            ->assertSee('data-baris="akpd_keluar"', false)->assertSee('data-baris="realisasi"', false)->assertSee('SPD pembiayaan terbit kumulatif')
             ->assertSee('6.2.02.01.01.0001 Penyertaan Modal BUMD: SPD kumulatif s.d. Mar Rp 18.000.000,00 melebihi AKPD kumulatif Rp 4.999.999,98');
         $this->kirim('POST', "/spd/akpd/$akpd/aksi/kunci", user: $this->kuasaBud)->assertStatus(422)
             ->assertJsonFragment(['message' => 'AKPD lebih kecil dari SPD yang sudah terbit: 6.2.02.01.01.0001 Penyertaan Modal BUMD: SPD kumulatif s.d. Mar Rp 18.000.000,00 melebihi AKPD kumulatif Rp 4.999.999,98.']);
         $this->kirim('PUT', $url, ['nilai' => [$this->rek['penyertaan'] => [1 => 17000000, 7 => 3000000]]], $this->kuasaBud)->assertStatus(422);
         $this->kirim('PUT', $url, ['nilai' => [$this->rek['penyertaan'] => [1 => 18000000, 7 => 2000000]]], $this->kuasaBud)->assertOk();
 
-        // realisasi per bulan: penerimaan disahkan Maret
+        // posisi per bulan dipisah penerimaan, pengeluaran & netto; realisasi penerimaan disahkan Maret
         DB::table('penerimaan_pembiayaan')->insert(['tahun_anggaran' => self::TAHUN, 'id_unit' => $this->unitB, 'id_dpa_rincian' => $this->rek['silpa'],
             'id_akun' => DB::table('dpa_rincian')->where('id', $this->rek['silpa'])->value('id_akun'), 'tanggal' => '2026-03-10', 'id_rkud' => $this->rkud,
             'uraian' => 'SiLPA', 'nilai' => 48500000, 'status' => 'disahkan', 'dasar_jenis' => 'LHP BPK', 'dasar_nomor' => '1', 'dasar_tanggal' => '2026-03-01']);
         $bulanan = app(\App\Services\Spd\AkpdService::class)->bulanan(\App\Models\Spd\Akpd::find($akpd));
-        $this->assertSame(['48500000.00', '48500000.00'], [$bulanan[3]['realisasi'], $bulanan[12]['realisasi_kumulatif']]);
-        $this->assertNull($bulanan[3]['spd']);
+        $this->assertSame(['4166666.66', '18000000.00', '-13833333.34'], [$bulanan[1]['akpd_terima'], $bulanan[1]['akpd_keluar'], $bulanan[1]['akpd']]);
+        $this->assertSame(['18000000.00', '18000000.00', null], [$bulanan[3]['spd'], $bulanan[3]['akpd_keluar_kumulatif'], $bulanan[2]['spd']]);
+        $this->assertSame(['50000000.00', '20000000.00', '30000000.00'],
+            [$bulanan[12]['akpd_terima_kumulatif'], $bulanan[12]['akpd_keluar_kumulatif'], $bulanan[12]['kumulatif']]);
+        $this->assertSame(['48500000.00', '0.00', '48500000.00', '48500000.00'],
+            [$bulanan[3]['realisasi_terima'], $bulanan[3]['realisasi_keluar'], $bulanan[3]['realisasi'], $bulanan[12]['realisasi_kumulatif']]);
 
         // kunci & validasi → SPD periode II: batas baris pembiayaan = AKPD kumulatif s.d. Juni (Rp 18 jt) − akumulasi (Rp 18 jt)
         $this->kirim('POST', "/spd/akpd/$akpd/aksi/kunci", user: $this->kuasaBud)->assertOk();
