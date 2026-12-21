@@ -50,11 +50,16 @@ class MenuSidebar
         return $hasil;
     }
 
-    /** 'referensi.urusan.index' → 'referensi.urusan.*'; 'home' → 'home' */
-    private function polaAktif(string $route): string
+    /**
+     * Pola route yang membuat item aktif:
+     *  - route resource 'referensi.urusan.index' → 'referensi.urusan.*' (create/edit/rincian ikut aktif);
+     *  - selain itu hanya route itu sendiri & turunannya: 'monitoring.sisa-pagu' → ['monitoring.sisa-pagu', 'monitoring.sisa-pagu.*']
+     *    (bukan 'monitoring.*', yang membuat semua item segrup ikut aktif).
+     *
+     * @return list<string>
+     */
+    private function polaAktif(string $route): array
     {
-        $pos = strrpos($route, '.');
-
-        return $pos === false ? $route : substr($route, 0, $pos).'.*';
+        return str_ends_with($route, '.index') ? [substr($route, 0, -strlen('index')).'*'] : [$route, $route.'.*'];
     }
 }

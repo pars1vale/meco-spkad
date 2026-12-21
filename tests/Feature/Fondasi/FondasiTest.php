@@ -308,6 +308,21 @@ class FondasiTest extends TestCase
         $this->assertSame([], $judul(User::factory()->create()), 'tanpa role: tidak ada menu');
     }
 
+    public function test_sidebar_hanya_item_yang_dibuka_aktif(): void
+    {
+        $pimpinan = $this->buatUser('pimpinan', $this->unitA);
+        $aktif = function (string $route) use ($pimpinan) {
+            $this->get(route($route)); // mengisi request() dengan route yang dibuka
+            app('request')->setRouteResolver(fn () => app('router')->getRoutes()->getByName($route));
+
+            return collect(app(MenuSidebar::class)->untuk($pimpinan))->flatMap(fn ($g) => collect($g['anak'])->where('aktif', true)->pluck('judul'))->values()->all();
+        };
+
+        $this->assertSame(['Monitoring Sisa Pagu'], $aktif('monitoring.sisa-pagu'));
+        $this->assertSame(['Realisasi Pendapatan'], $aktif('monitoring.realisasi-pendapatan'));
+        $this->assertSame(['Urusan'], $aktif('referensi.urusan.index'));
+    }
+
     // ---------------------------------------------------------------- bantuan
 
     private function buatUnit(string $kode, string $nama, ?int $induk = null): int
