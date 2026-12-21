@@ -1,4 +1,4 @@
-{{-- Langkah 12i: Anggaran Kas Pemerintah Daerah (AKPD) belanja & pendapatan. Dirender oleh App\Http\Controllers\Spd\AkpdController@index. --}}
+{{-- Langkah 12i: Anggaran Kas Pemerintah Daerah (AKPD) belanja, pendapatan & pembiayaan. Dirender oleh App\Http\Controllers\Spd\AkpdController@index. --}}
 @extends('layouts.master')
 
 @php
@@ -35,6 +35,9 @@
                 <div class="text-muted fs-7 mt-1">
                   @if ($belanja)
                     AKPD belanja per SKPD. Saat dibuka, RAK penetapan disalin; perbaikan dilakukan di AKPD, RAK penetapan tetap utuh.
+                  @elseif ($jenis === AkpdService::PEMBIAYAAN)
+                    AKPD pembiayaan per SKPD (penerimaan 6.1 & pengeluaran 6.2). Saat dibuka nilai awal dibagi rata Januari–Desember;
+                    setelah divalidasi menjadi batas anggaran kas baris pembiayaan SPD.
                   @else
                     AKPD pendapatan per SKPD. RKA pendapatan tidak memiliki rencana per bulan, jadi saat dibuka nilai awal dibagi rata Januari–Desember.
                   @endif
@@ -105,7 +108,7 @@
                   @endif
                 </table>
               </div>
-              <div class="text-muted fs-8">@if ($belanja)Sumber AKPD = AKPD SKPD yang sudah dibuka (warna menurut status); RAK = AKPD belum dibuka, ditampilkan RAK penetapan. SPD memakai AKPD hanya bila sudah divalidasi.@else Sumber AKPD = AKPD SKPD yang sudah dibuka (warna menurut status); – = AKPD pendapatan belum dibuka.@endif</div>
+              <div class="text-muted fs-8">@if ($belanja)Sumber AKPD = AKPD SKPD yang sudah dibuka (warna menurut status); RAK = AKPD belum dibuka, ditampilkan RAK penetapan. SPD memakai AKPD hanya bila sudah divalidasi.@else Sumber AKPD = AKPD SKPD yang sudah dibuka (warna menurut status); – = AKPD {{ $jenis }} belum dibuka.@endif</div>
             @else
             <div class="table-responsive">
               <table class="table table-row-bordered align-middle fs-7 gy-3" id="akpd_tabel">
@@ -188,7 +191,7 @@
         const r = await Swal.fire({
           title: 'Buka AKPD?', icon: 'question',
           text: {{ Js::from($belanja) }} ? `AKPD ${d.nama} akan dibuka dan RAK penetapan disalin sebagai nilai awal.`
-            : `AKPD pendapatan ${d.nama} akan dibuka; nilai awal dibagi rata Januari–Desember.`,
+            : `AKPD {{ $jenis }} ${d.nama} akan dibuka; nilai awal dibagi rata Januari–Desember.`,
           showCancelButton: true, confirmButtonText: 'Ya, buka', cancelButtonText: 'Batal', buttonsStyling: false,
           customClass: { confirmButton: 'btn btn-primary', cancelButton: 'btn btn-active-light' },
         });

@@ -1,4 +1,4 @@
-{{-- Langkah 12i2/12i4: rincian & perbaikan AKPD (belanja / pendapatan) satu SKPD. Dirender oleh App\Http\Controllers\Spd\AkpdController::rincian(). --}}
+{{-- Langkah 12i2/12i4/12i5: rincian & perbaikan AKPD (belanja / pendapatan / pembiayaan) satu SKPD. Dirender oleh App\Http\Controllers\Spd\AkpdController::rincian(). --}}
 @extends('layouts.master')
 
 @php
@@ -8,6 +8,7 @@
   $total = $belanja ? ['anggaran' => $sub->sum('anggaran'), 'rak' => $sub->sum('rak'), 'akpd' => $sub->sum('akpd')]
     : ['anggaran' => $rincian->sum('total_harga'), 'rak' => 0, 'akpd' => $rincian->sum(fn ($r) => array_sum(array_map('floatval', $r->akpd)))];
   $judulJenis = AkpdService::JENIS[$akpd->jenis] ?? $akpd->jenis;
+  $pembiayaan = $akpd->jenis === AkpdService::PEMBIAYAAN;
 @endphp
 
 @push('styles')
@@ -50,7 +51,7 @@
 
           @if ($akpd->status === 'divalidasi')
             <div class="notice bg-light-success rounded border-success border border-dashed p-4 mt-5 fs-6 text-gray-700" id="akpd_dipakai_spd">
-              @if ($belanja)AKPD ini sudah divalidasi BUD dan menjadi <b>batas anggaran kas SPD</b> SKPD ini.@else AKPD pendapatan ini sudah divalidasi BUD.@endif
+              @if ($belanja)AKPD ini sudah divalidasi BUD dan menjadi <b>batas anggaran kas SPD</b> SKPD ini.@elseif ($pembiayaan)AKPD pembiayaan ini sudah divalidasi BUD dan menjadi <b>batas anggaran kas baris pengeluaran pembiayaan SPD</b> SKPD ini.@else AKPD pendapatan ini sudah divalidasi BUD.@endif
             </div>
           @endif
           <div class="d-flex flex-wrap gap-8 mt-5 fs-6">
@@ -74,7 +75,7 @@
               @endif
             </div>
           @else
-            <div class="notice bg-light-success rounded border-success border border-dashed p-4 mt-5 fs-6 text-gray-700">Seluruh rincian sudah sesuai anggaran DPA{{ $belanja ? ' dan tidak lebih kecil dari SPD yang terbit' : '' }}.</div>
+            <div class="notice bg-light-success rounded border-success border border-dashed p-4 mt-5 fs-6 text-gray-700">Seluruh rincian sudah sesuai anggaran DPA{{ $belanja || $pembiayaan ? ' dan tidak lebih kecil dari SPD yang terbit' : '' }}.</div>
           @endif
           @if (! $boleh)
             <div class="notice bg-light-info rounded border-info border border-dashed p-4 mt-4 fs-6 text-gray-700" id="akpd_baca">
@@ -103,13 +104,13 @@
                   <tr><td>SPD terbit kumulatif</td>@foreach ($bulanan as $x)
                     <td class="text-end {{ $x['spd'] !== null && bccomp($x['spd'], $x['kumulatif'], 2) > 0 ? 'text-danger fw-bold' : '' }}">{{ $x['spd'] === null ? '' : $rp($x['spd']) }}</td>@endforeach</tr>
                 @else
-                  <tr><td>Realisasi (STS diterima)</td>@foreach ($bulanan as $x)<td class="text-end">{{ $rp($x['realisasi']) }}</td>@endforeach</tr>
+                  <tr><td>{{ $pembiayaan ? 'Realisasi (penerimaan disahkan + SP2D)' : 'Realisasi (STS diterima)' }}</td>@foreach ($bulanan as $x)<td class="text-end">{{ $rp($x['realisasi']) }}</td>@endforeach</tr>
                   <tr><td>Realisasi kumulatif</td>@foreach ($bulanan as $x)<td class="text-end">{{ $rp($x['realisasi_kumulatif']) }}</td>@endforeach</tr>
                 @endif
               </tbody>
             </table>
           </div>
-          <div class="text-muted fs-8 mt-2">@if ($belanja)SPD terbit = diajukan, diotorisasi atau dikunci; ditampilkan pada bulan akhir periodenya.@else Realisasi = STS pendapatan yang diterima BUD, menurut bulan tanggal terima.@endif</div>
+          <div class="text-muted fs-8 mt-2">@if ($belanja)SPD terbit = diajukan, diotorisasi atau dikunci; ditampilkan pada bulan akhir periodenya.@elseif ($pembiayaan)Realisasi = penerimaan pembiayaan disahkan BUD (tanggal terima) + SP2D LS Pembiayaan terbit/cair (tanggal SP2D).@else Realisasi = STS pendapatan yang diterima BUD, menurut bulan tanggal terima.@endif</div>
         </div>
       </div>
 
@@ -152,7 +153,7 @@
       @if ($aktif || ! $belanja)
         <div class="card mb-6">
           <div class="card-header min-h-60px">
-            <h3 class="card-title fs-5 fw-bold d-block">Rencana Kas per Bulan<span class="text-muted fw-normal fs-7 ms-2">{{ $belanja ? $aktif->kode_lengkap.' '.$aktif->nama_sub_kegiatan : 'Rekening pendapatan' }}</span></h3>
+            <h3 class="card-title fs-5 fw-bold d-block">Rencana Kas per Bulan<span class="text-muted fw-normal fs-7 ms-2">{{ $belanja ? $aktif->kode_lengkap.' '.$aktif->nama_sub_kegiatan : 'Rekening '.strtolower($judulJenis) }}</span></h3>
             @if ($boleh && $rincian->isNotEmpty())
               <div class="card-toolbar gap-2">
                 @if ($belanja)<button type="button" class="btn btn-light btn-sm" id="akpd_ke_rak"><i class="ki-outline ki-arrows-circle fs-4"></i> Isi dari RAK</button>@endif
@@ -325,7 +326,7 @@
       $('#akpd_bagi_semua').on('click', async function () {
         const r = await Swal.fire({
           title: cfg.belanja ? 'Bagi rata sub kegiatan?' : 'Bagi rata semua rekening?',
-          text: cfg.belanja ? 'AKPD seluruh rincian sub kegiatan ini ditimpa dengan pembagian rata ke bulan pelaksanaan.' : 'AKPD seluruh rekening pendapatan ditimpa dengan pembagian rata Januari–Desember.', icon: 'warning',
+          text: cfg.belanja ? 'AKPD seluruh rincian sub kegiatan ini ditimpa dengan pembagian rata ke bulan pelaksanaan.' : {{ Js::from('AKPD seluruh rekening '.strtolower($judulJenis).' ditimpa dengan pembagian rata Januari–Desember.') }}, icon: 'warning',
           showCancelButton: true, confirmButtonText: 'Ya, bagi rata', cancelButtonText: 'Batal', buttonsStyling: false,
           customClass: { confirmButton: 'btn btn-primary', cancelButton: 'btn btn-secondary' },
         });

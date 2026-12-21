@@ -16,7 +16,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Langkah 12i: Anggaran Kas Pemerintah Daerah (AKPD) belanja & pendapatan, acuan SIPD-RI.
+ * Langkah 12i: Anggaran Kas Pemerintah Daerah (AKPD) belanja, pendapatan & pembiayaan, acuan SIPD-RI.
  *
  * Satu AKPD per jadwal DPA aktif × SKPD (unit tanpa induk, mencakup sub unitnya) × jenis. Dikelola hanya oleh Kuasa
  * BUD / BUD (permission akpd.*; super-admin lewat Gate::before). Saat dibuka, RAK penetapan (rak_rincian lewat
@@ -35,6 +35,11 @@ use Illuminate\Support\Facades\DB;
  * Pendapatan (12i4): rincian DPA pendapatan sah SKPD (+ sub unit) per bulan. RKA pendapatan tidak punya rencana per bulan,
  * jadi saat dibuka nilai awal dibagi rata Januari–Desember (sen, sisa ke Desember). Tanpa sub kegiatan & tanpa batas SPD;
  * posisi per bulan membandingkan AKPD dengan realisasi (STS pendapatan diterima BUD menurut tanggal terima).
+ *
+ * Pembiayaan (12i5): seperti pendapatan (rincian DPA pembiayaan sah 6.1 & 6.2, nilai awal dibagi rata Januari–Desember).
+ * Realisasi per bulan = penerimaan pembiayaan disahkan (tanggal terima) + SP2D LS Pembiayaan terbit/cair (tanggal SP2D).
+ * Rekening pengeluaran (6.2) dijaga terhadap SPD pembiayaan terbit (level 'pembiayaan', per akun); AKPD pembiayaan
+ * divalidasi menjadi batas anggaran kas baris pembiayaan SPD SKPD itu.
  */
 class AkpdService
 {
@@ -44,8 +49,9 @@ class AkpdService
 
     public const BELANJA = 'belanja';
 
-    /** Jenis AKPD yang sudah didukung; pembiayaan menyusul (12i5). */
-    public const JENIS = ['belanja' => 'Belanja', 'pendapatan' => 'Pendapatan'];
+    public const PEMBIAYAAN = 'pembiayaan';
+
+    public const JENIS = ['belanja' => 'Belanja', 'pendapatan' => 'Pendapatan', 'pembiayaan' => 'Pembiayaan'];
 
     /** SPD yang sudah mengikat anggaran kas: tidak boleh dilampaui ke bawah oleh perbaikan AKPD. */
     public const SPD_TERBIT = ['diajukan', 'diotorisasi_bud', 'dikunci'];
@@ -239,6 +245,9 @@ class AkpdService
             ->where('t.tahun_anggaran', $akpd->tahun_anggaran)->where('t.jenis', 'PENDAPATAN')->where('t.status', 'diterima_bud')->whereNull('t.deleted_at')
             ->where(fn ($q) => $q->where('u.id', $akpd->id_unit)->orWhere('u.id_induk', $akpd->id_unit))
             ->groupBy(DB::raw('MONTH(t.tanggal_terima)'))->selectRaw('MONTH(t.tanggal_terima) AS bulan, SUM(r.nilai) AS nilai')->pluck('nilai', 'bulan') : collect();
+        if ($akpd->jenis === self::PEMBIAYAAN) {
+            $realisasi = $this->realisasiPembiayaan($akpd);
+        }
 
         $hasil = [];
         $kum = '0.00';
@@ -320,6 +329,7 @@ class AkpdService
                 foreach ($daftar as $r) {
                     $this->tulis($akpd, (int) $r->id, RakService::rata((string) $r->total_harga, 1, 12));
                 }
+                $this->pastikanSpd($akpd);
 
                 return $daftar->count();
             }
@@ -369,6 +379,9 @@ class AkpdService
      */
     public function cekSpd(Akpd $akpd): array
     {
+        if ($akpd->jenis === self::PEMBIAYAAN) {
+            return $this->cekSpdPembiayaan($akpd);
+        }
         if ($akpd->jenis !== self::BELANJA) {
             return [];
         }
@@ -429,6 +442,58 @@ class AkpdService
         }
 
         return $masalah;
+    }
+
+    /**
+     * Rekening pengeluaran pembiayaan (6.2): SPD pembiayaan terbit kumulatif per akun s.d. akhir tiap periode tidak boleh
+     * melebihi AKPD kumulatif akun itu.
+     *
+     * @return array<int, string>
+     */
+    private function cekSpdPembiayaan(Akpd $akpd): array
+    {
+        $spd = DB::table('spd_rincian as r')->join('spd as p', 'p.id', '=', 'r.id_spd')->join('akun as a', 'a.id', '=', 'r.id_akun')
+            ->where('p.id_unit', $akpd->id_unit)->where('p.tahun_anggaran', $akpd->tahun_anggaran)
+            ->whereIn('p.status', self::SPD_TERBIT)->whereNull('p.deleted_at')->where('r.level', 'pembiayaan')
+            ->groupBy('r.id_akun', 'a.kode_akun', 'a.nama_akun', 'p.periode_bulan_akhir')
+            ->selectRaw('r.id_akun, a.kode_akun, a.nama_akun, p.periode_bulan_akhir AS bulan, SUM(r.nilai) AS nilai')->get();
+        if ($spd->isEmpty()) {
+            return [];
+        }
+        $isi = $this->rincianSkpd($akpd)
+            ->join('akpd_rincian as k', fn ($j) => $j->on('k.id_dpa_rincian', '=', 'r.id')->where('k.id_akpd', '=', $akpd->id))
+            ->whereIn('r.id_akun', $spd->pluck('id_akun')->unique())
+            ->groupBy('r.id_akun', 'k.bulan')->selectRaw('r.id_akun, k.bulan, SUM(k.nilai) AS nilai')->get()->groupBy('id_akun');
+
+        $masalah = [];
+        foreach ($spd->groupBy('id_akun') as $idAkun => $baris) {
+            $akpdBulan = ($isi[$idAkun] ?? collect())->pluck('nilai', 'bulan')->all();
+            foreach ($baris->sortBy('bulan') as $b) {
+                $kumSpd = $baris->where('bulan', '<=', $b->bulan)->reduce(fn ($a, $x) => bcadd($a, (string) $x->nilai, 2), '0');
+                $kumAkpd = array_reduce(array_filter($akpdBulan, fn ($m) => $m <= $b->bulan, ARRAY_FILTER_USE_KEY), fn ($a, $v) => bcadd($a, (string) $v, 2), '0');
+                if (bccomp($kumSpd, $kumAkpd, 2) > 0) {
+                    $masalah[] = sprintf('%s %s: SPD kumulatif s.d. %s %s melebihi AKPD kumulatif %s', $b->kode_akun, $b->nama_akun,
+                        self::BULAN[$b->bulan], self::rp($kumSpd), self::rp($kumAkpd));
+                }
+            }
+        }
+
+        return $masalah;
+    }
+
+    /** Realisasi pembiayaan SKPD per bulan: penerimaan disahkan + SP2D LS Pembiayaan sah. @return Collection<int, string> */
+    private function realisasiPembiayaan(Akpd $akpd): Collection
+    {
+        $skpd = fn ($q) => $q->where('u.id', $akpd->id_unit)->orWhere('u.id_induk', $akpd->id_unit);
+        $terima = DB::table('penerimaan_pembiayaan as t')->join('unit as u', 'u.id', '=', 't.id_unit')
+            ->where('t.tahun_anggaran', $akpd->tahun_anggaran)->where('t.status', 'disahkan')->whereNull('t.deleted_at')->where($skpd)
+            ->groupBy(DB::raw('MONTH(t.tanggal)'))->selectRaw('MONTH(t.tanggal) AS bulan, SUM(t.nilai) AS nilai')->pluck('nilai', 'bulan');
+        $keluar = DB::table('sp2d')->join('spm', 'spm.id', '=', 'sp2d.id_spm')->join('unit as u', 'u.id', '=', 'spm.id_unit')
+            ->where('sp2d.tahun_anggaran', $akpd->tahun_anggaran)->where('spm.jenis', 'LS_PEMBIAYAAN')->whereIn('sp2d.status', SisaPaguService::SP2D_SAH)
+            ->whereNull('sp2d.deleted_at')->where($skpd)
+            ->groupBy(DB::raw('MONTH(sp2d.tanggal_sp2d)'))->selectRaw('MONTH(sp2d.tanggal_sp2d) AS bulan, SUM(sp2d.nilai_brutto) AS nilai')->pluck('nilai', 'bulan');
+
+        return collect(array_keys(self::BULAN))->mapWithKeys(fn ($b) => [$b => bcadd(self::uang($terima[$b] ?? 0), self::uang($keluar[$b] ?? 0), 2)]);
     }
 
     /** @return array<int, string> aksi alur yang tersedia bagi user (status & permission). */

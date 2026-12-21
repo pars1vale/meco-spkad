@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Langkah 12h3: SPP LS Pembiayaan (rekening 6.2 DPA pembiayaan) → SPM → SP2D; realisasi pengeluaran pembiayaan.
  * Langkah 12h4: SPD SKPKD memuat rekening pengeluaran pembiayaan; SPP LS Pembiayaan dibatasi sisa SPD.
+ * Langkah 12i5: AKPD pembiayaan — dijaga terhadap SPD pembiayaan terbit, setelah divalidasi menjadi batas anggaran kas SPD.
  */
 class SppPembiayaanTest extends PenatausahaanTestCase
 {
@@ -160,5 +161,51 @@ class SppPembiayaanTest extends PenatausahaanTestCase
         // pagu belanja (kebijakan per sub kegiatan) tidak terpengaruh baris pembiayaan
         $this->actingAs($this->bendaharaB);
         $this->assertSame('500000.00', app(SisaPaguService::class)->rincian($this->unitA, ['tahun' => self::TAHUN])->first()['spd']);
+    }
+
+    public function test_akpd_pembiayaan(): void
+    {
+        $penyusun = $this->userUnit('penyusun-spd', $this->unitB);
+        $this->jadikanPejabat($this->bud, 'BUD');
+
+        // daftar & buka: nilai awal dibagi rata Jan–Des seluruh rincian pembiayaan (6.1 & 6.2)
+        $this->halaman('/spd/akpd?jenis=pembiayaan', $this->kuasaBud)->assertOk()->assertSee('AKPD Pembiayaan')->assertSee('AKPD pembiayaan per SKPD')
+            ->assertSee('spd/akpd/buka/'.$this->unitB.'?jenis=pembiayaan', false);
+        $this->kirim('POST', '/spd/akpd/buka/'.$this->unitA.'?jenis=pembiayaan', user: $this->kuasaBud)->assertStatus(422)
+            ->assertJsonFragment(['message' => 'SKPD ini belum punya DPA pembiayaan yang disahkan pada jadwal DPA aktif.']);
+        $akpd = $this->kirim('POST', '/spd/akpd/buka/'.$this->unitB.'?jenis=pembiayaan', user: $this->kuasaBud)->assertOk()
+            ->assertJsonFragment(['message' => 'AKPD pembiayaan Dinas Kesehatan dibuka; nilai awal dibagi rata Januari–Desember.'])->json('id');
+        $this->assertSame(24, DB::table('akpd_rincian')->where('id_akpd', $akpd)->count());
+
+        // SPD pembiayaan terbit (Rp 18 jt s.d. Maret) > AKPD kumulatif Maret (± Rp 5 jt) → tidak bisa dikunci / disimpan lebih kecil
+        $url = "/spd/akpd/$akpd/rincian";
+        $this->halaman($url, $this->kuasaBud)->assertOk()->assertSee('Rekening pembiayaan')->assertSee('Realisasi (penerimaan disahkan + SP2D)')
+            ->assertSee('6.2.02.01.01.0001 Penyertaan Modal BUMD: SPD kumulatif s.d. Mar Rp 18.000.000,00 melebihi AKPD kumulatif Rp 4.999.999,98');
+        $this->kirim('POST', "/spd/akpd/$akpd/aksi/kunci", user: $this->kuasaBud)->assertStatus(422)
+            ->assertJsonFragment(['message' => 'AKPD lebih kecil dari SPD yang sudah terbit: 6.2.02.01.01.0001 Penyertaan Modal BUMD: SPD kumulatif s.d. Mar Rp 18.000.000,00 melebihi AKPD kumulatif Rp 4.999.999,98.']);
+        $this->kirim('PUT', $url, ['nilai' => [$this->rek['penyertaan'] => [1 => 17000000, 7 => 3000000]]], $this->kuasaBud)->assertStatus(422);
+        $this->kirim('PUT', $url, ['nilai' => [$this->rek['penyertaan'] => [1 => 18000000, 7 => 2000000]]], $this->kuasaBud)->assertOk();
+
+        // realisasi per bulan: penerimaan disahkan Maret
+        DB::table('penerimaan_pembiayaan')->insert(['tahun_anggaran' => self::TAHUN, 'id_unit' => $this->unitB, 'id_dpa_rincian' => $this->rek['silpa'],
+            'id_akun' => DB::table('dpa_rincian')->where('id', $this->rek['silpa'])->value('id_akun'), 'tanggal' => '2026-03-10', 'id_rkud' => $this->rkud,
+            'uraian' => 'SiLPA', 'nilai' => 48500000, 'status' => 'disahkan', 'dasar_jenis' => 'LHP BPK', 'dasar_nomor' => '1', 'dasar_tanggal' => '2026-03-01']);
+        $bulanan = app(\App\Services\Spd\AkpdService::class)->bulanan(\App\Models\Spd\Akpd::find($akpd));
+        $this->assertSame(['48500000.00', '48500000.00'], [$bulanan[3]['realisasi'], $bulanan[12]['realisasi_kumulatif']]);
+        $this->assertNull($bulanan[3]['spd']);
+
+        // kunci & validasi → SPD periode II: batas baris pembiayaan = AKPD kumulatif s.d. Juni (Rp 18 jt) − akumulasi (Rp 18 jt)
+        $this->kirim('POST', "/spd/akpd/$akpd/aksi/kunci", user: $this->kuasaBud)->assertOk();
+        $this->kirim('POST', "/spd/akpd/$akpd/aksi/validasi", user: $this->bud)->assertOk();
+        $kunci = 'b'.$this->akunPenyertaan();
+        $id = $this->kirim('POST', '/spd', ['id_unit' => $this->unitB, 'urutan_periode' => 2, 'bulan_terbit' => 4], $penyusun)->assertCreated()->json('id');
+        $this->halaman("/spd/$id/rincian", $penyusun)->assertOk()->assertSee('Pengeluaran Pembiayaan (batas AKPD pembiayaan)');
+        $this->kirim('PUT', "/spd/$id/rincian", ['nilai' => [$kunci => 1]], $penyusun)->assertUnprocessable()
+            ->assertJsonPath('message', '6.2.02.01.01.0001 Penyertaan Modal BUMD: SPD kumulatif Rp 18.000.001,00 melebihi anggaran kas (AKPD pembiayaan) kumulatif s.d. akhir periode Rp 18.000.000,00.');
+
+        // batal validasi → kembali dibatasi anggaran DPA pembiayaan saja
+        $this->kirim('POST', "/spd/akpd/$akpd/aksi/batal-validasi", ['alasan' => 'Revisi jadwal penyertaan'], $this->bud)->assertOk();
+        $this->kirim('PUT', "/spd/$id/rincian", ['nilai' => [$kunci => 2000000]], $penyusun)->assertOk();
+        $this->halaman("/spd/$id/rincian", $penyusun)->assertDontSee('(batas AKPD pembiayaan)');
     }
 }
