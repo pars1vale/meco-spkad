@@ -40,7 +40,7 @@ Transisi status semua dokumen melewati **satu** service (`DokumenWorkflowService
 
 | Kode role (Spatie) | Nama | Tingkat | Tugas utama |
 |---|---|---|---|
-| `super-admin` | Super Admin | Sistem | Semua akses (lewat `Gate::before`). Hanya untuk tim IT. |
+| `super-admin` | Super Admin | Sistem | Semua akses (lewat `Gate::before`). Hanya untuk tim IT. Bila `ADMIN_BYPASS_KONTROL=true` (bawaan mati, tidak pernah aktif di `APP_ENV=production`), juga boleh melewati kontrol intern alur dokumen: tanpa pegawai aktif, tanpa pemisahan tugas, dan otorisasi SPD/penerbitan SP2D walau tidak menjabat BUD/Kuasa BUD (penandatangan diambil dari pejabat BUD/Kuasa BUD aktif yang tercatat). Setiap langkah yang melewati kontrol dicatat di `approval_log.kontrol_dilewati` (+ `id_user`) dan diberi lencana merah "Kontrol dilewati admin" di riwayat persetujuan. |
 | `admin-anggaran` | Admin Anggaran (BKAD) | Pemda | Master referensi, standar harga, perangkat daerah, pegawai, jadwal, generate DPA |
 | `tapd` | Tim Anggaran (TAPD) | Pemda | Pagu indikatif, verifikasi Renja/RKA/DPA, buka-tutup jadwal, penetapan anggaran |
 | `bud` | PPKD / BUD (Kepala BKAD) | Pemda | Kebijakan SPD, penomoran, pengesahan DPA, otorisasi SPD, set DPA aktif |

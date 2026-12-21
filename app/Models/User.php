@@ -14,7 +14,7 @@ use Spatie\Permission\Traits\HasRoles;
 
 /**
  * Akun login. Identitas (nama, NIP, pangkat) ada di pegawai_profil; hak akses lewat Spatie roles.
- * Akun yang menyetujui dokumen wajib tertaut ke pegawai_profil (approval_log.id_pegawai NOT NULL).
+ * Akun yang menyetujui dokumen wajib tertaut ke pegawai aktif, kecuali super-admin dengan bypass kontrol (bypassKontrol()).
  */
 class User extends Authenticatable
 {
@@ -72,6 +72,16 @@ class User extends Authenticatable
             ->where('tahun_anggaran', $tahun ?? (int) session('tahun_anggaran'))
             ->where('status', 'aktif')
             ->first();
+    }
+
+    /**
+     * Super-admin boleh melewati kontrol intern alur dokumen (pegawai aktif, pemisahan tugas, pejabat BUD) bila
+     * config spkad.admin_bypass_kontrol aktif. Tidak pernah berlaku di APP_ENV=production.
+     */
+    public function bypassKontrol(): bool
+    {
+        return config('spkad.admin_bypass_kontrol') === true && ! app()->environment('production')
+            && $this->hasRole(\Database\Seeders\RolePermissionSeeder::SUPER_ADMIN);
     }
 
     public function aksesSemuaUnit(): bool

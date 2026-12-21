@@ -16,7 +16,9 @@ use Illuminate\Support\Facades\DB;
  * dpa, spd, spp, spm, sp2d, spj). Aturan transisi ada di config/dokumen_workflow.php.
  *
  * Urutan pemeriksaan: aksi dikenal → permission → akses unit → status asal → alasan → pegawai pelaku
- * → pemisahan tugas → cek tambahan pemanggil. Semua di dalam satu transaksi dengan baris dokumen
+ * → pemisahan tugas → cek tambahan pemanggil. Super-admin dengan bypass kontrol (User::bypassKontrol(), hanya
+ * non-production) boleh tanpa pegawai aktif & pemisahan tugas; kontrol yang dilewati dicatat di
+ * approval_log.kontrol_dilewati (juga 'pejabat' lewat tandaiDilewati() dari modul SPD/SP2D). Semua di dalam satu transaksi dengan baris dokumen
  * dikunci, lalu status + nomor resmi (bila jatuh tempo) disimpan dan approval_log ditulis.
  *
  *   $workflow->jalankan($spp, 'ajukan');
@@ -27,7 +29,16 @@ use Illuminate\Support\Facades\DB;
  */
 class DokumenWorkflowService
 {
+    /** @var array<string, true> kontrol yang dilewati pada aksi yang sedang berjalan */
+    private array $dilewati = [];
+
     public function __construct(private readonly PenomoranService $penomoran) {}
+
+    /** Catat kontrol intern yang dilewati (bypass super-admin) untuk log aksi berikutnya pada instance ini. */
+    public function tandaiDilewati(string $kontrol): void
+    {
+        $this->dilewati[$kontrol] = true;
+    }
 
     /**
      * @param  \Closure(Model): void|null  $cek  aturan khusus modul; dijalankan setelah pemeriksaan umum,
@@ -39,6 +50,7 @@ class DokumenWorkflowService
     {
         $user ??= $this->userLogin();
         $aturan = $this->aturan($dokumen, $aksi);
+        $this->dilewati = [];
 
         if ($aturan['dari'] === [null]) {
             throw new \LogicException("Aksi '$aksi' adalah aksi pembuatan: gunakan catatPembuatan().");
@@ -65,7 +77,11 @@ class DokumenWorkflowService
             $pegawai = $this->pegawaiPelaku($user, $this->tahun($terkunci));
 
             if ($aturan['pisah_tugas'] ?? false) {
-                $this->cekPemisahanTugas($terkunci, $user, $pegawai);
+                try {
+                    $this->cekPemisahanTugas($terkunci, $user, $pegawai);
+                } catch (AturanBisnisException $e) {
+                    $user->bypassKontrol() ? $this->tandaiDilewati('pisah_tugas') : throw $e;
+                }
             }
 
             if ($cek) {
@@ -77,7 +93,7 @@ class DokumenWorkflowService
             $this->beriNomor($terkunci, $aturan);
             $terkunci->save();
 
-            $this->tulisLog($terkunci, $aksi, $statusDari, $aturan['ke'], $pegawai, $catatan);
+            $this->tulisLog($terkunci, $aksi, $statusDari, $aturan['ke'], $pegawai, $catatan, $user);
 
             return $terkunci;
         });
@@ -108,7 +124,7 @@ class DokumenWorkflowService
         $dokumen->save();
 
         $pegawai = $this->pegawaiPelaku($user, $this->tahun($dokumen));
-        $this->tulisLog($dokumen, $aksi, null, $aturan['ke'], $pegawai, $catatan);
+        $this->tulisLog($dokumen, $aksi, null, $aturan['ke'], $pegawai, $catatan, $user);
 
         return $dokumen;
     }
@@ -221,15 +237,22 @@ class DokumenWorkflowService
         return $catatan;
     }
 
-    /** approval_log.id_pegawai NOT NULL: akun pelaku wajib tertaut ke pegawai aktif pada tahun dokumen. */
-    private function pegawaiPelaku(User $user, int $tahun): Pegawai
+    /** Akun pelaku wajib tertaut ke pegawai aktif pada tahun dokumen (kecuali super-admin dengan bypass kontrol). */
+    private function pegawaiPelaku(User $user, int $tahun): ?Pegawai
     {
-        return $user->pegawaiAktif($tahun) ?? throw new AturanBisnisException(
+        $pegawai = $user->pegawaiAktif($tahun);
+        if ($pegawai === null && $user->bypassKontrol()) {
+            $this->tandaiDilewati('pegawai');
+
+            return null;
+        }
+
+        return $pegawai ?? throw new AturanBisnisException(
             'Akun Anda belum tertaut ke data pegawai aktif TA '.$tahun.'. Hubungi admin untuk menautkannya di Manajemen User.'
         );
     }
 
-    private function cekPemisahanTugas(Model $dokumen, User $user, Pegawai $pegawai): void
+    private function cekPemisahanTugas(Model $dokumen, User $user, ?Pegawai $pegawai): void
     {
         if ($dokumen->getAttribute('created_by') !== null && (int) $dokumen->created_by === (int) $user->id) {
             throw new AturanBisnisException('Pemisahan tugas: Anda tidak dapat memproses dokumen yang Anda buat sendiri.');
@@ -240,9 +263,11 @@ class DokumenWorkflowService
             ->where('dokumen_id', $dokumen->getKey())
             ->whereIn('langkah', ['ajukan', 'kirim-bud'])
             ->latest('id')
-            ->value('id_pegawai');
+            ->first(['id_pegawai', 'id_user']);
 
-        if ($pengaju !== null && (int) $pengaju === (int) $pegawai->id) {
+        $samaPegawai = $pegawai !== null && $pengaju?->id_pegawai !== null && (int) $pengaju->id_pegawai === (int) $pegawai->id;
+        $samaAkun = $pengaju?->id_user !== null && (int) $pengaju->id_user === (int) $user->id;
+        if ($samaPegawai || $samaAkun) {
             throw new AturanBisnisException('Pemisahan tugas: Anda tidak dapat memproses dokumen yang Anda ajukan sendiri.');
         }
     }
@@ -263,17 +288,22 @@ class DokumenWorkflowService
         }
     }
 
-    private function tulisLog(Model $dokumen, string $aksi, ?string $dari, string $ke, Pegawai $pegawai, ?string $catatan): void
+    private function tulisLog(Model $dokumen, string $aksi, ?string $dari, string $ke, ?Pegawai $pegawai, ?string $catatan, User $user): void
     {
+        $dilewati = array_keys($this->dilewati);
+        $this->dilewati = [];
+
         ApprovalLog::query()->create([
             'dokumen_type' => $dokumen->getMorphClass(),
             'dokumen_id' => $dokumen->getKey(),
             'langkah' => $aksi,
             'status_dari' => $dari,
             'status_ke' => $ke,
-            'id_pegawai' => $pegawai->id,
+            'id_pegawai' => $pegawai?->id,
+            'id_user' => $user->id,
             'waktu' => now(),
             'catatan' => $catatan,
+            'kontrol_dilewati' => $dilewati ? implode(',', $dilewati) : null,
         ]);
     }
 }

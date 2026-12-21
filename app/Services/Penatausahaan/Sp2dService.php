@@ -167,8 +167,8 @@ class Sp2dService extends MasterDataService
             }
         }
 
-        $pejabat = $this->pejabat->jabatanPelaku(['KUASA_BUD', 'BUD'], (int) $spm->tahun_anggaran)
-            ?? throw new AturanBisnisException('Anda belum ditetapkan sebagai Kuasa BUD / BUD aktif. Tetapkan di menu Pengaturan → Pejabat Pengelola Keuangan.');
+        [$pejabat, $dilewati] = $this->pejabat->penandatanganPelaku(['KUASA_BUD', 'BUD'], (int) $spm->tahun_anggaran);
+        $pejabat ?? throw new AturanBisnisException('Anda belum ditetapkan sebagai Kuasa BUD / BUD aktif. Tetapkan di menu Pengaturan → Pejabat Pengelola Keuangan.');
 
         return [
             'tahun_anggaran' => $spm->tahun_anggaran,
@@ -182,6 +182,7 @@ class Sp2dService extends MasterDataService
             'nilai_potongan' => (string) $spm->nilai_potongan,
             'nilai_netto' => (string) $spm->nilai_bersih,
             '_pejabat' => $pejabat,
+            '_dilewati' => $dilewati,
         ];
     }
 
@@ -189,6 +190,9 @@ class Sp2dService extends MasterDataService
     protected function setelahSimpan(Model $model, array $data): void
     {
         /** @var Sp2d $model */
+        if ($data['_dilewati'] ?? false) {
+            $this->workflow->tandaiDilewati('pejabat');
+        }
         $this->workflow->catatPembuatan($model, 'terbitkan');
 
         $pejabat = $data['_pejabat'];

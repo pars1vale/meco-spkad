@@ -297,7 +297,10 @@ class SpdService extends MasterDataService
     /** Penandatangan = pelaku otorisasi, yang harus menjabat BUD / Kuasa BUD aktif. */
     private function isiOtorisasi(Spd $d): void
     {
-        $pejabat = app(PejabatService::class)->jabatanPelaku(['BUD', 'KUASA_BUD'], (int) $d->tahun_anggaran);
+        [$pejabat, $dilewati] = app(PejabatService::class)->penandatanganPelaku(['BUD', 'KUASA_BUD'], (int) $d->tahun_anggaran);
+        if ($dilewati) {
+            $this->workflow->tandaiDilewati('pejabat');
+        }
         if ($pejabat === null) {
             throw new AturanBisnisException('Anda belum ditetapkan sebagai BUD / Kuasa BUD aktif. Tetapkan di menu Pengaturan → Pejabat Pengelola Keuangan.');
         }

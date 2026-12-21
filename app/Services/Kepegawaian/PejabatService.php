@@ -132,6 +132,30 @@ class PejabatService extends MasterDataService
             ->first();
     }
 
+    /**
+     * Penandatangan = pelaku (jabatanPelaku). Bila pelaku bukan pejabat dan ia super-admin dengan bypass kontrol
+     * (User::bypassKontrol()), dipakai pejabat aktif pertama sesuai urutan $kode yang tercatat, dan [1] = true
+     * (pemanggil menandai kontrol 'pejabat' dilewati). Tanpa pejabat tercatat sama sekali → galat.
+     *
+     * @param  list<string>  $kode
+     * @return array{0: UnitPejabat|null, 1: bool} [pejabat, dilewati]
+     */
+    public function penandatanganPelaku(array $kode, int $tahun): array
+    {
+        $pejabat = $this->jabatanPelaku($kode, $tahun);
+        if ($pejabat !== null || ! auth()->user()?->bypassKontrol()) {
+            return [$pejabat, false];
+        }
+        foreach ($kode as $k) {
+            if ($p = $this->penandatangan($k, null, $tahun)) {
+                return [$p, true];
+            }
+        }
+
+        throw new AturanBisnisException('Belum ada pejabat '.implode(' / ', array_map(fn ($k) => str_replace('_', ' ', $k), $kode))
+            .' aktif pada TA '.$tahun.' sebagai penandatangan. Tetapkan di menu Pengaturan → Pejabat Pengelola Keuangan.');
+    }
+
     protected function siapkan(array $data, Model $model): array
     {
         $tahun = $model->exists ? $model->tahun_anggaran : $this->tahun();
