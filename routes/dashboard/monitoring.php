@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Laporan\LaporanAnggaranController;
 use App\Http\Controllers\Monitoring\RealisasiPembiayaanController;
 use App\Http\Controllers\Monitoring\RealisasiPendapatanController;
 use App\Http\Controllers\Monitoring\SisaPaguController;
@@ -13,4 +14,9 @@ Route::prefix('monitoring')->group(function () {
     Route::get('realisasi-pendapatan', RealisasiPendapatanController::class)->middleware('permission:monitoring-pendapatan.view')->name('monitoring.realisasi-pendapatan');
     // 12h5 Monitoring Realisasi Pembiayaan (PB03)
     Route::get('realisasi-pembiayaan', RealisasiPembiayaanController::class)->middleware('permission:monitoring-pembiayaan.view')->name('monitoring.realisasi-pembiayaan');
+});
+
+Route::prefix('laporan')->group(function () {
+    // 13d1 Laporan Anggaran: Rekap APBD (per SKPD / urusan / program / akun / sumber dana / label)
+    Route::get('anggaran', LaporanAnggaranController::class)->middleware('permission:laporan-anggaran.view')->name('laporan.anggaran.index');
 });

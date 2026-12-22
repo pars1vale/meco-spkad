@@ -321,6 +321,7 @@ class FondasiTest extends TestCase
         $this->assertSame(['Monitoring Sisa Pagu'], $aktif('monitoring.sisa-pagu'));
         $this->assertSame(['Realisasi Pendapatan'], $aktif('monitoring.realisasi-pendapatan'));
         $this->assertSame(['Urusan'], $aktif('referensi.urusan.index'));
+        $this->assertSame(['Laporan Anggaran'], $aktif('laporan.anggaran.index'));
     }
 
     // ---------------------------------------------------------------- bantuan
